@@ -11,6 +11,8 @@ const VICKY_CONFIG = {
     dishes: 'vicky_dishes_v1',
     cart: 'vicky_cart_v1',
     client: 'vicky_client_v1',
+    favoriteDishes: 'vicky_favorite_dishes_v1',
+    previousMenu: 'vicky_previous_menu_v1',
   },
 };
 
@@ -441,11 +443,13 @@ async function sendWhatsApp() {
  * ========================================================= */
 let selectedCompressedBlobs = [];
 let dishPreviewUrls = [];
+let deleteDishConfirmationResolver = null;
 
 async function initGestionPage() {
   const loginSec = document.getElementById('admin-login-section');
   const dashSec = document.getElementById('admin-dashboard-section');
   if (!loginSec || !dashSec) return;
+  initializeDeleteDishDialog();
 
   if (window.location.protocol === 'file:') {
     showAdminDashboard();
@@ -561,12 +565,16 @@ function renderGestionDishes() {
       'Aucun plat enregistré. Ajoutez votre premier plat ci-dessous.' +
       '</div>';
     updateActiveCount();
+    renderFavoriteDishes();
+    updatePreviousMenuControls();
     return;
   }
 
+  const favoriteIds = new Set(getFavoriteDishIds());
   list.innerHTML = dishes
     .map((dish) => {
       const checkedAttr = dish.active ? 'checked' : '';
+      const isFavorite = favoriteIds.has(dish.id);
       const badgeCls =
         dish.period === 'Semaine'
           ? 'bg-light-surface-variant text-light-on-surface-variant'
@@ -584,6 +592,9 @@ function renderGestionDishes() {
             '</div>' +
           '</div>' +
           '<div class="flex items-center gap-gutter-sm shrink-0">' +
+            '<button type="button" onclick="toggleDishFavorite(\'' + escapeHtml(dish.id) + '\')" aria-pressed="' + isFavorite + '" aria-label="' + (isFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris') + '" class="w-9 h-9 rounded-full ' + (isFavorite ? 'text-light-primary' : 'text-light-outline') + ' hover:bg-light-surface-container flex items-center justify-center transition-colors">' +
+              '<span class="material-symbols-outlined text-title-md" aria-hidden="true">' + (isFavorite ? 'star' : 'star_outline') + '</span>' +
+            '</button>' +
             '<label class="relative inline-flex items-center cursor-pointer">' +
               '<input type="checkbox" ' + checkedAttr + ' onchange="toggleDishActive(\'' + escapeHtml(dish.id) + '\', this.checked)" class="dish-toggle sr-only peer" aria-label="Activer ' + escapeHtml(dish.shortName || dish.name) + '">' +
               '<div class="w-12 h-7 bg-light-surface-container-highest rounded-full peer peer-checked:bg-light-primary transition-colors duration-state-change"></div>' +
@@ -599,16 +610,225 @@ function renderGestionDishes() {
     .join('');
 
   updateActiveCount();
+  renderFavoriteDishes();
+  updatePreviousMenuControls();
+}
+
+function getFavoriteDishIds() {
+  const favoriteIds = readJson(VICKY_CONFIG.storageKeys.favoriteDishes, []);
+  return Array.isArray(favoriteIds)
+    ? favoriteIds.filter((id) => typeof id === 'string')
+    : [];
+}
+
+function renderFavoriteDishes() {
+  const container = document.getElementById('favorite-dish-list');
+  if (!container) return;
+
+  const favoriteIds = new Set(getFavoriteDishIds());
+  const favorites = getDishes().filter((dish) => favoriteIds.has(dish.id));
+  if (favorites.length === 0) {
+    container.innerHTML =
+      '<p class="col-span-2 rounded-lg bg-light-surface-container-low p-gutter-md text-center font-body text-body-sm text-light-on-surface-variant">Touchez l’étoile d’un plat pour le garder ici.</p>';
+    return;
+  }
+
+  container.innerHTML = favorites
+    .map((dish) =>
+      '<button type="button" onclick="reuseFavoriteDish(\'' + escapeHtml(dish.id) + '\')" class="min-w-0 rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest p-gutter-md text-left transition-colors hover:bg-light-surface-container">' +
+        '<span class="block truncate font-headline text-label-md text-light-on-surface">' + escapeHtml(dish.shortName || dish.name) + '</span>' +
+        '<span class="mt-gutter-xs block font-mono text-mono-sm text-light-primary">' + formatPrice(dish.price) + '</span>' +
+      '</button>'
+    )
+    .join('');
+}
+
+function toggleDishFavorite(dishId) {
+  const favoriteIds = getFavoriteDishIds();
+  const nextFavorites = favoriteIds.includes(dishId)
+    ? favoriteIds.filter((id) => id !== dishId)
+    : favoriteIds.concat(dishId);
+  writeJson(VICKY_CONFIG.storageKeys.favoriteDishes, nextFavorites);
+  renderGestionDishes();
+}
+
+function reuseFavoriteDish(dishId) {
+  const dish = getDishes().find((item) => item.id === dishId);
+  if (!dish) return;
+
+  const nameInput = document.getElementById('new-dish-name');
+  const periodInput = document.getElementById('new-dish-period');
+  const categoryInput = document.getElementById('new-dish-category');
+  const prepInput = document.getElementById('new-dish-prep');
+  const descriptionInput = document.getElementById('new-dish-description');
+  const imageInput = document.getElementById('new-dish-image');
+  if (nameInput) nameInput.value = dish.name || dish.shortName || '';
+  if (periodInput) periodInput.value = dish.period || 'Menu du jour';
+  if (categoryInput) categoryInput.value = dish.category || 'local';
+  if (prepInput) prepInput.value = dish.prepTime || '';
+  if (descriptionInput) descriptionInput.value = dish.description || '';
+
+  const preset = Array.from(document.querySelectorAll('[data-dish-price]'))
+    .find((button) => Number(button.dataset.dishPrice) === Number(dish.price));
+  if (preset) {
+    selectDishPrice(Number(dish.price));
+  } else {
+    selectCustomDishPrice(Number(dish.price));
+  }
+
+  selectedCompressedBlobs = [];
+  if (imageInput) imageInput.value = '';
+  clearDishImagePreviews();
+
+  document.getElementById('add-dish-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  nameInput?.focus({ preventScroll: true });
+  showPublishFeedback(
+    document.getElementById('publish-feedback'),
+    'Favori chargé. Vérifiez le nom et ajoutez les photos si besoin.',
+    false
+  );
+}
+
+function selectDishPrice(price) {
+  const input = document.getElementById('new-dish-price');
+  if (input) {
+    input.value = String(price);
+    input.classList.add('hidden');
+  }
+  updateDishPriceSelection(Number(price), false);
+}
+
+function selectCustomDishPrice(price) {
+  const input = document.getElementById('new-dish-price');
+  if (!input) return;
+  input.value = price === undefined ? '' : String(price);
+  input.classList.remove('hidden');
+  updateDishPriceSelection(null, true);
+  if (price === undefined) input.focus();
+}
+
+function markCustomDishPrice() {
+  updateDishPriceSelection(null, true);
+}
+
+function updateDishPriceSelection(selectedPrice, customSelected) {
+  const selectedClass = 'rounded-full bg-light-primary px-gutter-xs py-gutter-sm font-headline text-label-md text-light-on-primary';
+  const idleClass = 'rounded-full bg-light-surface-container px-gutter-xs py-gutter-sm font-headline text-label-md text-light-on-surface hover:bg-light-surface-container-high';
+  document.querySelectorAll('[data-dish-price]').forEach((button) => {
+    const selected = Number(button.dataset.dishPrice) === selectedPrice && !customSelected;
+    button.setAttribute('aria-pressed', String(selected));
+    button.className = selected ? selectedClass : idleClass;
+  });
+
+  const customButton = document.getElementById('custom-dish-price');
+  if (customButton) {
+    customButton.setAttribute('aria-pressed', String(customSelected));
+    customButton.className = customSelected
+      ? 'w-full rounded-full bg-light-primary px-gutter-md py-gutter-sm font-headline text-label-md text-light-on-primary'
+      : 'w-full rounded-full bg-light-surface-container px-gutter-md py-gutter-sm font-headline text-label-md text-light-on-surface hover:bg-light-surface-container-high';
+  }
+}
+
+function currentDateKey() {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function savePreviousMenuSnapshot() {
+  const today = currentDateKey();
+  const snapshot = readJson(VICKY_CONFIG.storageKeys.previousMenu, null);
+  if (snapshot?.date === today) return;
+
+  writeJson(VICKY_CONFIG.storageKeys.previousMenu, {
+    date: today,
+    activeDishIds: getDishes().filter((dish) => dish.active).map((dish) => dish.id),
+  });
+}
+
+function updatePreviousMenuControls() {
+  const button = document.getElementById('restore-previous-menu-btn');
+  const status = document.getElementById('previous-menu-status');
+  if (!button || !status) return;
+
+  const snapshot = readJson(VICKY_CONFIG.storageKeys.previousMenu, null);
+  const knownDishIds = new Set(getDishes().map((dish) => dish.id));
+  const restorableCount = Array.isArray(snapshot?.activeDishIds)
+    ? snapshot.activeDishIds.filter((id) => knownDishIds.has(id)).length
+    : 0;
+  button.disabled = restorableCount === 0;
+
+  if (!restorableCount) {
+    status.textContent = 'Le menu actuel sera mémorisé sur cet appareil lors de la première modification de la journée.';
+    return;
+  }
+
+  const savedDate = new Date(snapshot.date + 'T12:00:00').toLocaleDateString('fr-FR');
+  status.textContent = restorableCount + ' plat' + (restorableCount > 1 ? 's' : '') + ' mémorisé' +
+    (restorableCount > 1 ? 's' : '') + ' le ' + savedDate + ' sur cet appareil.';
+}
+
+async function restorePreviousMenu() {
+  const snapshot = readJson(VICKY_CONFIG.storageKeys.previousMenu, null);
+  const snapshotIds = new Set(Array.isArray(snapshot?.activeDishIds) ? snapshot.activeDishIds : []);
+  const dishes = getDishes();
+  const restoredDishes = dishes.map((dish) => ({ ...dish, active: snapshotIds.has(dish.id) }));
+  const changedDishes = restoredDishes.filter((dish, index) => dish.active !== Boolean(dishes[index].active));
+  const feedback = document.getElementById('publish-feedback');
+
+  if (!snapshotIds.size || !dishes.some((dish) => snapshotIds.has(dish.id))) {
+    showPublishFeedback(feedback, 'Aucun menu précédent disponible sur cet appareil.', true);
+    return;
+  }
+  if (changedDishes.length === 0) {
+    showPublishFeedback(feedback, 'Le menu mémorisé est déjà affiché.', false);
+    return;
+  }
+
+  if (window.location.protocol !== 'file:') {
+    try {
+      for (const dish of changedDishes) {
+        const res = await fetch('/api/dishes/' + encodeURIComponent(dish.id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ active: dish.active }),
+        });
+        if (!res.ok) {
+          throw new Error('La mise à jour du menu a échoué (HTTP ' + res.status + ').');
+        }
+      }
+    } catch (error) {
+      console.error('[menu précédent] Impossible de restaurer le menu.', error);
+      await fetchDishesFromApi(true);
+      renderGestionDishes();
+      showPublishFeedback(feedback, 'Impossible de reprendre le menu. Vérifiez votre connexion puis réessayez.', true);
+      return;
+    }
+  }
+
+  saveDishesLocal(restoredDishes);
+  renderGestionDishes();
+  showPublishFeedback(
+    feedback,
+    'Menu repris avec succès (' + restoredDishes.filter((dish) => dish.active).length + ' plats).',
+    false
+  );
 }
 
 async function toggleDishActive(dishId, isActive) {
   const dishes = getDishes();
   const target = dishes.find((d) => d.id === dishId);
   if (target) {
+    if (Boolean(target.active) !== Boolean(isActive)) savePreviousMenuSnapshot();
     target.active = Boolean(isActive);
     saveDishesLocal(dishes);
   }
   updateActiveCount();
+  updatePreviousMenuControls();
 
   if (window.location.protocol !== 'file:') {
     try {
@@ -624,10 +844,44 @@ async function toggleDishActive(dishId, isActive) {
   }
 }
 
+function initializeDeleteDishDialog() {
+  const dialog = document.getElementById('delete-dish-dialog');
+  if (!dialog || dialog.dataset.confirmationReady) return;
+  dialog.dataset.confirmationReady = 'true';
+  dialog.addEventListener('close', () => {
+    if (deleteDishConfirmationResolver) resolveDeleteDishConfirmation(false);
+  });
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) resolveDeleteDishConfirmation(false);
+  });
+}
+
+function confirmDeleteDish(dish) {
+  const dialog = document.getElementById('delete-dish-dialog');
+  if (!dialog || typeof dialog.showModal !== 'function') {
+    return Promise.resolve(window.confirm('Supprimer "' + (dish.shortName || dish.name) + '" du menu ?'));
+  }
+
+  document.getElementById('delete-dish-name').textContent = dish.shortName || dish.name;
+  return new Promise((resolve) => {
+    deleteDishConfirmationResolver = resolve;
+    dialog.showModal();
+    document.getElementById('cancel-delete-dish-btn')?.focus();
+  });
+}
+
+function resolveDeleteDishConfirmation(confirmed) {
+  const dialog = document.getElementById('delete-dish-dialog');
+  const resolve = deleteDishConfirmationResolver;
+  deleteDishConfirmationResolver = null;
+  if (dialog?.open) dialog.close();
+  if (resolve) resolve(Boolean(confirmed));
+}
+
 async function deleteDish(dishId) {
   const dishes = getDishes();
   const dish = dishes.find((d) => d.id === dishId);
-  if (!dish || !window.confirm('Supprimer "' + (dish.shortName || dish.name) + '" du menu ?')) return;
+  if (!dish || !(await confirmDeleteDish(dish))) return;
 
   if (window.location.protocol !== 'file:') {
     try {
@@ -635,12 +889,18 @@ async function deleteDish(dishId) {
         method: 'DELETE',
         credentials: 'same-origin',
       });
-      if (!res.ok) return;
-    } catch {
+      if (!res.ok) throw new Error('La suppression a échoué (HTTP ' + res.status + ').');
+    } catch (error) {
+      console.error('[suppression plat] Impossible de supprimer le plat.', error);
+      showPublishFeedback(document.getElementById('publish-feedback'), 'Impossible de supprimer ce plat. Réessayez.', true);
       return;
     }
   }
 
+  writeJson(
+    VICKY_CONFIG.storageKeys.favoriteDishes,
+    getFavoriteDishIds().filter((id) => id !== dishId)
+  );
   saveDishesLocal(dishes.filter((d) => d.id !== dishId));
   renderGestionDishes();
 }
@@ -734,12 +994,18 @@ async function publishDish() {
     return;
   }
 
-  const price = Math.max(100, parseInt(priceInput?.value || '1500', 10) || 1500);
+  const price = parseInt(priceInput?.value || '', 10);
+  if (!Number.isFinite(price) || price < 100) {
+    showPublishFeedback(feedback, 'Choisissez un prix ou saisissez un montant valide.', true);
+    selectCustomDishPrice();
+    return;
+  }
   const period = periodInput?.value || 'Menu du jour';
   const category = catInput?.value || 'local';
   const prepTime = (prepInput?.value || '').trim() || (period === 'Semaine' ? 'Sur commande' : 'Prêt en 15 min');
   const description = (descInput?.value || '').trim() || 'Plat maison préparé par Vicky avec des ingrédients frais du marché.';
 
+  savePreviousMenuSnapshot();
   if (btn) btn.disabled = true;
   if (btnLabel) btnLabel.textContent = 'Publication...';
 
@@ -798,7 +1064,7 @@ async function publishDish() {
     saveDishesLocal(dishes);
 
     nameInput.value = '';
-    if (priceInput) priceInput.value = '';
+    selectDishPrice(1500);
     if (prepInput) prepInput.value = '';
     if (descInput) descInput.value = '';
     if (fileInput) fileInput.value = '';

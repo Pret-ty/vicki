@@ -9,7 +9,7 @@
   <script src="assets/js/tailwind-config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Varela+Round&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } dialog::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(2px); }</style>
 </head>
 <body class="bg-light-surface text-light-on-surface font-body">
   <div class="min-h-screen max-w-md mx-auto bg-light-surface flex flex-col">
@@ -136,6 +136,28 @@
             <div id="dish-list" class="flex flex-col gap-gutter-sm"></div>
           </section>
 
+          <section aria-labelledby="previous-menu-heading" class="bg-light-surface-container-low rounded-lg border border-light-outline-variant/40 p-gutter-lg flex flex-col gap-gutter-sm">
+            <div class="flex items-center gap-gutter-md">
+              <span class="material-symbols-outlined text-headline-md text-light-primary" aria-hidden="true">history</span>
+              <div class="flex-1">
+                <h2 id="previous-menu-heading" class="font-headline text-title-lg text-light-on-surface">Reprendre le menu précédent</h2>
+                <p id="previous-menu-status" class="font-body text-body-sm text-light-on-surface-variant">Le menu actuel sera mémorisé sur cet appareil lors de la première modification de la journée.</p>
+              </div>
+            </div>
+            <button id="restore-previous-menu-btn" type="button" onclick="restorePreviousMenu()" disabled class="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-light-secondary-container px-gutter-lg py-gutter-md font-headline text-label-lg text-light-on-secondary-container transition-colors hover:bg-light-surface-variant disabled:cursor-not-allowed disabled:opacity-50">
+              <span class="material-symbols-outlined" aria-hidden="true">restore</span>
+              <span>Reprendre le menu mémorisé</span>
+            </button>
+          </section>
+
+          <section aria-labelledby="favorite-dishes-heading" class="flex flex-col gap-gutter-sm">
+            <div>
+              <h2 id="favorite-dishes-heading" class="font-headline text-headline-md text-light-on-surface">Plats favoris</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Touchez un favori pour préremplir le formulaire. Les photos restent à choisir.</p>
+            </div>
+            <div id="favorite-dish-list" class="grid grid-cols-2 gap-gutter-sm"></div>
+          </section>
+
           <!-- Formulaire d'ajout d'un plat -->
           <section aria-labelledby="add-dish-heading" class="bg-light-surface-container-low rounded-lg border border-light-outline-variant/40 p-gutter-lg flex flex-col gap-gutter-md">
             <h2 id="add-dish-heading" class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
@@ -147,46 +169,58 @@
               <input id="new-dish-name" type="text" placeholder="Ex. Atassi &amp; Dja au poisson frit" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
             </label>
 
-            <div class="grid grid-cols-2 gap-gutter-md">
-              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
-                <span class="font-body text-label-md text-light-on-surface" data-design-text-token="label-md">Prix (FCFA)</span>
-                <input id="new-dish-price" type="number" inputmode="numeric" placeholder="1500" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-md font-mono text-mono-sm text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-              </label>
-
-              <label class="flex flex-col gap-gutter-xs">
-                <span class="font-body text-label-md text-light-on-surface" data-design-text-token="label-md">Période</span>
-                <select id="new-dish-period" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-                  <option value="Menu du jour">Menu du jour</option>
-                  <option value="Semaine">Semaine</option>
-                </select>
-              </label>
+            <div class="flex flex-col gap-gutter-sm">
+              <span id="dish-price-label" class="font-body text-label-md text-light-on-surface">Prix rapide (FCFA)</span>
+              <div role="group" aria-labelledby="dish-price-label" class="grid grid-cols-4 gap-gutter-xs">
+                <button type="button" data-dish-price="1000" aria-pressed="false" onclick="selectDishPrice(1000)" class="rounded-full bg-light-surface-container px-gutter-xs py-gutter-sm font-headline text-label-md text-light-on-surface hover:bg-light-surface-container-high">1 000</button>
+                <button type="button" data-dish-price="1500" aria-pressed="true" onclick="selectDishPrice(1500)" class="rounded-full bg-light-primary px-gutter-xs py-gutter-sm font-headline text-label-md text-light-on-primary">1 500</button>
+                <button type="button" data-dish-price="2000" aria-pressed="false" onclick="selectDishPrice(2000)" class="rounded-full bg-light-surface-container px-gutter-xs py-gutter-sm font-headline text-label-md text-light-on-surface hover:bg-light-surface-container-high">2 000</button>
+                <button type="button" data-dish-price="2500" aria-pressed="false" onclick="selectDishPrice(2500)" class="rounded-full bg-light-surface-container px-gutter-xs py-gutter-sm font-headline text-label-md text-light-on-surface hover:bg-light-surface-container-high">2 500</button>
+              </div>
+              <button id="custom-dish-price" type="button" aria-pressed="false" onclick="selectCustomDishPrice()" class="w-full rounded-full bg-light-surface-container px-gutter-md py-gutter-sm font-headline text-label-md text-light-on-surface hover:bg-light-surface-container-high">
+                Autre montant
+              </button>
+              <input id="new-dish-price" type="number" min="100" step="50" inputmode="numeric" value="1500" aria-label="Autre prix en FCFA" oninput="markCustomDishPrice()" class="hidden w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-md font-mono text-mono-sm text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
             </div>
 
-            <div class="grid grid-cols-2 gap-gutter-md">
-              <label class="flex flex-col gap-gutter-xs">
-                <span class="font-body text-label-md text-light-on-surface">Catégorie</span>
-                <select id="new-dish-category" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-                  <option value="local">Plats locaux</option>
-                  <option value="grill">Riz &amp; Grillades</option>
-                </select>
-              </label>
+            <details class="rounded-md bg-light-surface-container/60 p-gutter-md">
+              <summary class="cursor-pointer font-headline text-label-md text-light-primary">Plus d’options (période, catégorie, détails, photos)</summary>
+              <div class="mt-gutter-md flex flex-col gap-gutter-md">
+                <div class="grid grid-cols-2 gap-gutter-md">
+                  <label class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-md text-light-on-surface">Période</span>
+                    <select id="new-dish-period" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                      <option value="Menu du jour">Menu du jour</option>
+                      <option value="Semaine">Semaine</option>
+                    </select>
+                  </label>
 
-              <label class="flex flex-col gap-gutter-xs">
-                <span class="font-body text-label-md text-light-on-surface">Temps de prép.</span>
-                <input id="new-dish-prep" type="text" placeholder="Ex. Prêt en 15 min" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
-              </label>
-            </div>
+                  <label class="flex flex-col gap-gutter-xs">
+                    <span class="font-body text-label-md text-light-on-surface">Catégorie</span>
+                    <select id="new-dish-category" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                      <option value="local">Plats locaux</option>
+                      <option value="grill">Riz &amp; Grillades</option>
+                    </select>
+                  </label>
+                </div>
 
-            <label class="flex flex-col gap-gutter-xs">
-              <span class="font-body text-label-md text-light-on-surface">Description courte</span>
-              <textarea id="new-dish-description" rows="2" placeholder="Ingrédients, accompagnement, sauce..." class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary"></textarea>
-            </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-body text-label-md text-light-on-surface">Temps de prép.</span>
+                  <input id="new-dish-prep" type="text" placeholder="Ex. Prêt en 15 min" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+                </label>
 
-            <label class="flex flex-col gap-gutter-xs">
-              <span class="font-body text-label-md text-light-on-surface">Photos du plat (1 ou 2, optimisées via Cloudinary)</span>
-              <input id="new-dish-image" type="file" accept="image/*" multiple onchange="previewDishImage(this)" class="w-full text-body-sm text-light-on-surface-variant file:mr-gutter-md file:py-gutter-xs file:px-gutter-md file:rounded-full file:border-0 file:bg-light-secondary-container file:text-light-on-secondary-container file:font-headline file:text-label-md cursor-pointer">
-              <div id="new-dish-preview" class="hidden mt-gutter-xs grid grid-cols-2 gap-gutter-sm"></div>
-            </label>
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-body text-label-md text-light-on-surface">Description courte</span>
+                  <textarea id="new-dish-description" rows="2" placeholder="Ingrédients, accompagnement, sauce..." class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary"></textarea>
+                </label>
+
+                <label class="flex flex-col gap-gutter-xs">
+                  <span class="font-body text-label-md text-light-on-surface">Photos du plat (1 ou 2, optimisées via Cloudinary)</span>
+                  <input id="new-dish-image" type="file" accept="image/*" multiple onchange="previewDishImage(this)" class="w-full text-body-sm text-light-on-surface-variant file:mr-gutter-md file:py-gutter-xs file:px-gutter-md file:rounded-full file:border-0 file:bg-light-secondary-container file:text-light-on-secondary-container file:font-headline file:text-label-md cursor-pointer">
+                  <div id="new-dish-preview" class="hidden mt-gutter-xs grid grid-cols-2 gap-gutter-sm"></div>
+                </label>
+              </div>
+            </details>
 
             <button id="publish-dish-btn" type="button" onclick="publishDish()" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-primary-container disabled:opacity-60">
               <span id="publish-dish-label" class="font-headline text-label-lg" data-design-text-token="label-lg">Publier le plat</span>
@@ -218,6 +252,23 @@
       </div>
 
     </main>
+
+    <dialog id="delete-dish-dialog" aria-labelledby="delete-dish-heading" aria-describedby="delete-dish-message" class="w-11/12 max-w-sm rounded-2xl border border-light-outline-variant bg-light-surface p-0 text-light-on-surface shadow-2xl">
+      <div class="flex flex-col gap-gutter-lg p-gutter-xl">
+        <div class="flex items-start gap-gutter-md">
+          <span class="material-symbols-outlined flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-light-error-container text-light-on-error-container" aria-hidden="true">delete_forever</span>
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 id="delete-dish-heading" class="font-headline text-headline-md">Supprimer ce plat ?</h2>
+            <p id="delete-dish-message" class="font-body text-body-md text-light-on-surface-variant">Cette action est définitive.</p>
+            <p id="delete-dish-name" class="font-headline text-title-md text-light-on-surface"></p>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button id="cancel-delete-dish-btn" type="button" onclick="resolveDeleteDishConfirmation(false)" class="rounded-full bg-light-surface-container px-gutter-lg py-gutter-md font-headline text-label-lg text-light-on-surface hover:bg-light-surface-container-high">Annuler</button>
+          <button id="confirm-delete-dish-btn" type="button" onclick="resolveDeleteDishConfirmation(true)" class="rounded-full bg-light-error px-gutter-lg py-gutter-md font-headline text-label-lg text-white hover:opacity-90">Supprimer</button>
+        </div>
+      </div>
+    </dialog>
 
     <!-- Pied de page site web -->
     <footer class="border-t border-light-outline-variant/40 bg-light-surface-container-low px-page-margin py-gutter-xl flex flex-col gap-gutter-xs text-center">

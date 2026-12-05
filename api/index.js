@@ -29,8 +29,6 @@ const upload = multer({
   limits: { fileSize: 4 * 1024 * 1024 },
 });
 
-const DELIVERY_FEE = 500;
-
 app.use(express.json({ limit: '1mb' }));
 
 // État de santé de l'API (utile pour vérifier la config Vercel / Neon / Cloudinary)
@@ -113,9 +111,9 @@ app.post(
       const db = getPool();
 
       const name = String(req.body?.name || '').trim();
-      const price = parseInt(req.body?.price, 10);
-      const period = req.body?.period === 'Semaine' ? 'Semaine' : 'Menu du jour';
-      const category = req.body?.category === 'grill' ? 'grill' : 'local';
+      const price = Number(req.body?.price);
+      const period = String(req.body?.period || '');
+      const category = String(req.body?.category || '');
       const prepTime =
         String(req.body?.prepTime || '').trim() ||
         (period === 'Semaine' ? 'Sur commande' : 'Prêt en 15 min');
@@ -123,13 +121,22 @@ app.post(
         String(req.body?.description || '').trim() ||
         'Plat maison préparé par Vicky avec des ingrédients frais du marché.';
 
-      if (!name || !Number.isFinite(price) || price <= 0) {
-        return res.status(400).json({ error: 'Nom du plat et prix valide requis.' });
+      if (
+        !name ||
+        !Number.isInteger(price) ||
+        price < 100 ||
+        !['Menu du jour', 'Semaine'].includes(period) ||
+        !['local', 'grill'].includes(category)
+      ) {
+        return res.status(400).json({ error: 'Nom, prix, période et catégorie valides requis.' });
       }
 
       const imageUrls = [String(req.body?.imageUrl || '').trim(), ''];
       const imagePublicIds = ['', ''];
       const imageFiles = [...(req.files?.images || []), ...(req.files?.image || [])];
+      if (imageFiles.length === 0) {
+        return res.status(400).json({ error: 'Ajoutez au moins une photo du plat.' });
+      }
       if (imageFiles.length > 2) {
         return res.status(400).json({ error: 'Vous pouvez ajouter au maximum 2 photos.' });
       }
@@ -272,7 +279,7 @@ app.post('/api/orders', async (req, res, next) => {
       return res.status(400).json({ error: 'Aucun plat valide dans le panier.' });
     }
 
-    const deliveryFee = DELIVERY_FEE;
+    const deliveryFee = 0;
     const total = subtotal + deliveryFee;
     const tempCode = 'TMP-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
 

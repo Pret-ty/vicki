@@ -6,7 +6,6 @@
 const VICKY_CONFIG = {
   whatsappPhone: '2290161244973',
   whatsappDisplay: '01 61 24 49 73',
-  deliveryFee: 500,
   storageKeys: {
     dishes: 'vicky_dishes_v1',
     cart: 'vicky_cart_v1',
@@ -110,8 +109,7 @@ function getCartTotals() {
     items.push({ dish, qty: q, lineTotal: q * dish.price });
   }
 
-  const delivery = subtotal > 0 ? VICKY_CONFIG.deliveryFee : 0;
-  return { count, subtotal, delivery, total: subtotal + delivery, items };
+  return { count, subtotal, total: subtotal, items };
 }
 
 function syncCartIndicators() {
@@ -268,8 +266,7 @@ function buildDishCardHtml(dish, actionLabel) {
           '<span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">' + formatPrice(dish.price) + '</span>' +
         '</header>' +
         '<p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">' + escapeHtml(dish.description || 'Plat cuisiné le matin même avec des produits frais.') + '</p>' +
-        '<footer class="flex items-center justify-between pt-gutter-xs">' +
-          '<span class="font-body text-body-sm text-light-tertiary" data-design-text-token="body-sm">' + escapeHtml(dish.prepTime || 'Prêt en 15 min') + '</span>' +
+        '<footer class="flex items-center justify-end pt-gutter-xs">' +
           '<button type="button" onclick="addDish(\'' + escapeHtml(dish.id) + '\')" class="inline-flex items-center gap-gutter-xs bg-light-primary text-light-on-primary px-gutter-lg py-gutter-sm rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">' +
             '<span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>' +
             '<span class="font-headline text-label-lg" data-design-text-token="label-lg">' + actionLabel + '</span>' +
@@ -303,7 +300,7 @@ function renderCartPage() {
   const container = document.getElementById('cart-items-container');
   if (!container) return;
 
-  const { items, subtotal, delivery, total } = getCartTotals();
+  const { items, subtotal } = getCartTotals();
 
   if (items.length === 0) {
     container.innerHTML =
@@ -347,8 +344,8 @@ function renderCartPage() {
   const delEl = document.getElementById('delivery-val');
   const totEl = document.getElementById('total-val');
   if (subEl) subEl.textContent = formatPrice(subtotal);
-  if (delEl) delEl.textContent = formatPrice(delivery);
-  if (totEl) totEl.textContent = formatPrice(total);
+  if (delEl) delEl.textContent = 'À convenir sur WhatsApp';
+  if (totEl) totEl.textContent = formatPrice(subtotal);
 }
 
 function updateQty(itemId, delta) {
@@ -419,7 +416,8 @@ async function sendWhatsApp() {
   for (const { dish, qty } of items) {
     msg += '- ' + qty + 'x ' + (dish.shortName || dish.name) + '\n';
   }
-  msg += 'Total (livraison incluse) : ' + formatPrice(finalTotal) + '\n';
+  msg += 'Sous-total des plats : ' + formatPrice(finalTotal) + '\n';
+  msg += 'Frais de livraison à convenir selon la distance sur WhatsApp.\n';
   msg += 'Client : ' + name;
   if (phone) msg += ' (' + phone + ')';
   msg += '\nAdresse : ' + addr;
@@ -428,8 +426,8 @@ async function sendWhatsApp() {
   const url = 'https://wa.me/' + VICKY_CONFIG.whatsappPhone + '?text=' + encodeURIComponent(msg);
   if (preview) {
     preview.textContent = orderCode
-      ? 'Commande ' + orderCode + ' enregistrée (' + formatPrice(finalTotal) + ').'
-      : 'Message prêt pour WhatsApp (' + formatPrice(finalTotal) + ').';
+      ? 'Commande ' + orderCode + ' enregistrée. Sous-total des plats : ' + formatPrice(finalTotal) + '.'
+      : 'Message prêt pour WhatsApp. Sous-total des plats : ' + formatPrice(finalTotal) + '.';
   }
   if (fallbackLink) {
     fallbackLink.href = url;
@@ -443,6 +441,8 @@ async function sendWhatsApp() {
  * ========================================================= */
 let selectedCompressedBlobs = [];
 let dishPreviewUrls = [];
+let isPublishingDish = false;
+let dishImagePreviewRequest = 0;
 let deleteDishConfirmationResolver = null;
 
 async function initGestionPage() {
@@ -659,13 +659,11 @@ function reuseFavoriteDish(dishId) {
   const nameInput = document.getElementById('new-dish-name');
   const periodInput = document.getElementById('new-dish-period');
   const categoryInput = document.getElementById('new-dish-category');
-  const prepInput = document.getElementById('new-dish-prep');
   const descriptionInput = document.getElementById('new-dish-description');
   const imageInput = document.getElementById('new-dish-image');
   if (nameInput) nameInput.value = dish.name || dish.shortName || '';
   if (periodInput) periodInput.value = dish.period || 'Menu du jour';
   if (categoryInput) categoryInput.value = dish.category || 'local';
-  if (prepInput) prepInput.value = dish.prepTime || '';
   if (descriptionInput) descriptionInput.value = dish.description || '';
 
   const preset = Array.from(document.querySelectorAll('[data-dish-price]'))
@@ -945,8 +943,11 @@ function clearDishImagePreviews() {
 }
 
 async function previewDishImage(input) {
+  const requestId = ++dishImagePreviewRequest;
   const files = Array.from(input.files || []);
   const feedback = document.getElementById('publish-feedback');
+  const btn = document.getElementById('publish-dish-btn');
+  const btnLabel = document.getElementById('publish-dish-label');
   selectedCompressedBlobs = [];
   clearDishImagePreviews();
 
@@ -956,22 +957,36 @@ async function previewDishImage(input) {
     return;
   }
 
-  for (const file of files) {
-    selectedCompressedBlobs.push(await compressImageFile(file));
+  if (files.length) {
+    if (btn) btn.disabled = true;
+    if (btnLabel) btnLabel.textContent = 'Optimisation des photos...';
   }
+  try {
+    const compressedBlobs = [];
+    for (const file of files) {
+      compressedBlobs.push(await compressImageFile(file));
+    }
+    if (requestId !== dishImagePreviewRequest) return;
+    selectedCompressedBlobs = compressedBlobs;
 
-  const preview = document.getElementById('new-dish-preview');
-  if (preview && selectedCompressedBlobs.length) {
-    selectedCompressedBlobs.forEach((blob, index) => {
-      const url = URL.createObjectURL(blob);
-      dishPreviewUrls.push(url);
-      const image = document.createElement('img');
-      image.src = url;
-      image.alt = 'Aperçu de la photo ' + (index + 1);
-      image.className = 'w-full h-36 object-cover rounded-md border border-light-outline-variant/50';
-      preview.appendChild(image);
-    });
-    preview.classList.remove('hidden');
+    const preview = document.getElementById('new-dish-preview');
+    if (preview && selectedCompressedBlobs.length) {
+      selectedCompressedBlobs.forEach((blob, index) => {
+        const url = URL.createObjectURL(blob);
+        dishPreviewUrls.push(url);
+        const image = document.createElement('img');
+        image.src = url;
+        image.alt = 'Aperçu de la photo ' + (index + 1);
+        image.className = 'w-full h-36 object-cover rounded-md border border-light-outline-variant/50';
+        preview.appendChild(image);
+      });
+      preview.classList.remove('hidden');
+    }
+  } finally {
+    if (files.length && requestId === dishImagePreviewRequest) {
+      if (btn) btn.disabled = isPublishingDish;
+      if (btnLabel) btnLabel.textContent = isPublishingDish ? 'Publication...' : 'Publier le plat';
+    }
   }
 }
 
@@ -980,7 +995,6 @@ async function publishDish() {
   const priceInput = document.getElementById('new-dish-price');
   const periodInput = document.getElementById('new-dish-period');
   const catInput = document.getElementById('new-dish-category');
-  const prepInput = document.getElementById('new-dish-prep');
   const descInput = document.getElementById('new-dish-description');
   const fileInput = document.getElementById('new-dish-image');
   const feedback = document.getElementById('publish-feedback');
@@ -988,24 +1002,47 @@ async function publishDish() {
   const btnLabel = document.getElementById('publish-dish-label');
 
   const rawName = (nameInput?.value || '').trim();
-  if (!rawName) {
-    console.warn('[publication plat] Nom du plat manquant.');
-    showPublishFeedback(document.getElementById('publish-feedback'), 'Veuillez renseigner le nom du plat.', true);
+  const price = Number(priceInput?.value || '');
+  const period = periodInput?.value || '';
+  const category = catInput?.value || '';
+  const imageCount = fileInput?.files?.length || 0;
+  const missingFields = [];
+  if (!rawName) missingFields.push('nom du plat');
+  if (!Number.isInteger(price) || price < 100) missingFields.push('prix valide');
+  if (!['Menu du jour', 'Semaine'].includes(period)) missingFields.push('période');
+  if (!['local', 'grill'].includes(category)) missingFields.push('catégorie');
+  if (imageCount < 1 || imageCount > 2) missingFields.push('une ou deux photos');
+
+  if (missingFields.length) {
+    const options = document.getElementById('dish-extra-options');
+    if (options && missingFields.some((field) => ['période', 'catégorie', 'une ou deux photos'].includes(field))) {
+      options.open = true;
+    }
+    showPublishFeedback(feedback, 'Veuillez compléter les champs obligatoires : ' + missingFields.join(', ') + '.', true);
+    if (missingFields[0] === 'prix valide') {
+      selectCustomDishPrice();
+    } else if (missingFields[0] === 'une ou deux photos') {
+      fileInput?.focus();
+    } else if (missingFields[0] === 'période') {
+      periodInput?.focus();
+    } else if (missingFields[0] === 'catégorie') {
+      catInput?.focus();
+    } else {
+      nameInput?.focus();
+    }
     return;
   }
 
-  const price = parseInt(priceInput?.value || '', 10);
-  if (!Number.isFinite(price) || price < 100) {
-    showPublishFeedback(feedback, 'Choisissez un prix ou saisissez un montant valide.', true);
-    selectCustomDishPrice();
+  if (isPublishingDish) return;
+  if (selectedCompressedBlobs.length !== imageCount) {
+    showPublishFeedback(feedback, 'Patientez pendant l’optimisation des photos.', true);
     return;
   }
-  const period = periodInput?.value || 'Menu du jour';
-  const category = catInput?.value || 'local';
-  const prepTime = (prepInput?.value || '').trim() || (period === 'Semaine' ? 'Sur commande' : 'Prêt en 15 min');
+
   const description = (descInput?.value || '').trim() || 'Plat maison préparé par Vicky avec des ingrédients frais du marché.';
 
   savePreviousMenuSnapshot();
+  isPublishingDish = true;
   if (btn) btn.disabled = true;
   if (btnLabel) btnLabel.textContent = 'Publication...';
 
@@ -1017,7 +1054,6 @@ async function publishDish() {
       formData.append('price', String(price));
       formData.append('period', period);
       formData.append('category', category);
-      formData.append('prepTime', prepTime);
       formData.append('description', description);
       selectedCompressedBlobs.forEach((blob, index) => {
         const fieldName = selectedCompressedBlobs.length === 1 ? 'image' : 'images';
@@ -1051,7 +1087,6 @@ async function publishDish() {
         category,
         period,
         badge: period,
-        prepTime,
         description,
         image: '',
         alt: rawName,
@@ -1064,8 +1099,11 @@ async function publishDish() {
     saveDishesLocal(dishes);
 
     nameInput.value = '';
-    selectDishPrice(1500);
-    if (prepInput) prepInput.value = '';
+    priceInput.value = '';
+    priceInput.classList.add('hidden');
+    updateDishPriceSelection(null, false);
+    periodInput.value = '';
+    catInput.value = '';
     if (descInput) descInput.value = '';
     if (fileInput) fileInput.value = '';
     selectedCompressedBlobs = [];
@@ -1076,6 +1114,7 @@ async function publishDish() {
   } catch {
     showPublishFeedback(feedback, 'Erreur réseau lors de la publication.', true);
   } finally {
+    isPublishingDish = false;
     if (btn) btn.disabled = false;
     if (btnLabel) btnLabel.textContent = 'Publier le plat';
   }

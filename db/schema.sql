@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS orders (
   client_note TEXT NOT NULL DEFAULT '',
   items JSONB NOT NULL,
   subtotal INTEGER NOT NULL CHECK (subtotal >= 0),
-  delivery_fee INTEGER NOT NULL DEFAULT 500,
+  delivery_fee INTEGER NOT NULL DEFAULT 0,
   total INTEGER NOT NULL CHECK (total >= 0),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -1,0 +1,898 @@
+/**
+ * Vicky's Food Express — Logique front-end connectée à l'API Node.js (/api/*).
+ * Conserve un repli localStorage pour fonctionner même sans serveur démarré.
+ */
+
+const VICKY_CONFIG = {
+  whatsappPhone: '2290161244973',
+  whatsappDisplay: '01 61 24 49 73',
+  deliveryFee: 500,
+  storageKeys: {
+    dishes: 'vicky_dishes_v1',
+    cart: 'vicky_cart_v1',
+    client: 'vicky_client_v1',
+  },
+};
+
+const DEFAULT_DISHES = [];
+
+const DEFAULT_CART = {};
+
+let dishesCache = null;
+
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function getDishes() {
+  if (Array.isArray(dishesCache)) return dishesCache;
+  const stored = readJson(VICKY_CONFIG.storageKeys.dishes, null);
+  if (Array.isArray(stored)) return stored;
+  writeJson(VICKY_CONFIG.storageKeys.dishes, DEFAULT_DISHES);
+  return [...DEFAULT_DISHES];
+}
+
+function saveDishesLocal(dishes) {
+  dishesCache = dishes;
+  writeJson(VICKY_CONFIG.storageKeys.dishes, dishes);
+}
+
+async function fetchDishesFromApi(includeAll = false) {
+  if (window.location.protocol === 'file:') return getDishes();
+  try {
+    const url = includeAll ? '/api/dishes?all=true' : '/api/dishes';
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) return getDishes();
+    const data = await res.json();
+    if (Array.isArray(data.dishes)) {
+      saveDishesLocal(data.dishes);
+      return data.dishes;
+    }
+  } catch {
+    // Repli silencieux sur le cache local si le serveur n'est pas joignable
+  }
+  return getDishes();
+}
+
+function getCart() {
+  const stored = readJson(VICKY_CONFIG.storageKeys.cart, null);
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) return stored;
+  writeJson(VICKY_CONFIG.storageKeys.cart, DEFAULT_CART);
+  return { ...DEFAULT_CART };
+}
+
+function saveCart(cart) {
+  writeJson(VICKY_CONFIG.storageKeys.cart, cart);
+  syncCartIndicators();
+}
+
+function formatPrice(amount) {
+  return Number(amount || 0).toLocaleString('fr-FR') + ' FCFA';
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = String(text ?? '');
+  return div.innerHTML;
+}
+
+function getCartTotals() {
+  const cart = getCart();
+  const dishes = getDishes();
+  const dishMap = new Map(dishes.map((d) => [d.id, d]));
+
+  let count = 0;
+  let subtotal = 0;
+  const items = [];
+
+  for (const [id, qty] of Object.entries(cart)) {
+    const q = Math.max(0, Number(qty) || 0);
+    if (q <= 0) continue;
+    const dish = dishMap.get(id);
+    if (!dish) continue;
+    count += q;
+    subtotal += q * dish.price;
+    items.push({ dish, qty: q, lineTotal: q * dish.price });
+  }
+
+  const delivery = subtotal > 0 ? VICKY_CONFIG.deliveryFee : 0;
+  return { count, subtotal, delivery, total: subtotal + delivery, items };
+}
+
+function syncCartIndicators() {
+  const { count, subtotal } = getCartTotals();
+  const badge = document.getElementById('cart-badge');
+  if (badge) badge.textContent = String(count);
+
+  const floatingLabel = document.getElementById('floating-cart-label');
+  if (floatingLabel) floatingLabel.textContent = 'Voir mon panier (' + count + ')';
+
+  const floatingTotal = document.getElementById('floating-cart-total');
+  if (floatingTotal) floatingTotal.textContent = formatPrice(subtotal);
+}
+
+function toggleMenu() {
+  const nav = document.getElementById('mobile-nav-menu');
+  const btn = document.getElementById('menu-toggle');
+  const icon = document.getElementById('menu-icon');
+  if (!nav || !btn || !icon) return;
+
+  const isHidden = nav.classList.contains('hidden');
+  if (isHidden) {
+    nav.classList.remove('hidden');
+    btn.setAttribute('aria-expanded', 'true');
+    icon.textContent = 'close';
+  } else {
+    nav.classList.add('hidden');
+    btn.setAttribute('aria-expanded', 'false');
+    icon.textContent = 'menu';
+  }
+}
+
+/* =========================================================
+ * Page : Carte & Menus (carte.html)
+ * ========================================================= */
+let currentCategory = 'tous';
+
+function switchTab(target) {
+  const tabJour = document.getElementById('tab-jour');
+  const tabSem = document.getElementById('tab-semaine');
+  const panelJour = document.getElementById('panel-jour');
+  const panelSem = document.getElementById('panel-semaine');
+  if (!tabJour || !tabSem || !panelJour || !panelSem) return;
+
+  const activeCls = 'px-gutter-md py-gutter-sm rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change';
+  const inactiveCls = 'px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+
+  if (target === 'jour') {
+    tabJour.setAttribute('aria-selected', 'true');
+    tabSem.setAttribute('aria-selected', 'false');
+    tabJour.className = activeCls;
+    tabSem.className = inactiveCls;
+    panelJour.removeAttribute('hidden');
+    panelSem.setAttribute('hidden', '');
+  } else {
+    tabSem.setAttribute('aria-selected', 'true');
+    tabJour.setAttribute('aria-selected', 'false');
+    tabSem.className = activeCls;
+    tabJour.className = inactiveCls;
+    panelSem.removeAttribute('hidden');
+    panelJour.setAttribute('hidden', '');
+  }
+}
+
+function filterCategory(cat, btn) {
+  currentCategory = cat;
+  document.querySelectorAll('.cat-chip').forEach((chip) => {
+    chip.className = 'cat-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-body text-label-md';
+  });
+  if (btn) {
+    btn.className = 'cat-chip px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-md';
+  }
+  document.querySelectorAll('.dish-card').forEach((card) => {
+    if (cat === 'tous' || card.dataset.category === cat) {
+      card.classList.remove('hidden');
+    } else {
+      card.classList.add('hidden');
+    }
+  });
+}
+
+function addDish(dishId) {
+  const cart = getCart();
+  cart[dishId] = Math.min(20, (Number(cart[dishId]) || 0) + 1);
+  saveCart(cart);
+
+  const toast = document.getElementById('cart-toast');
+  const dish = getDishes().find((d) => d.id === dishId);
+  if (toast && dish) {
+    toast.textContent = (dish.shortName || dish.name) + ' ajouté au panier';
+    toast.classList.remove('hidden');
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(() => toast.classList.add('hidden'), 2000);
+  }
+}
+
+function renderCarteDishes() {
+  const dailyList = document.getElementById('daily-dish-list');
+  const weeklyList = document.getElementById('weekly-dish-list');
+  if (!dailyList || !weeklyList) return;
+
+  const dishes = getDishes();
+  const dailyDishes = dishes.filter((d) => d.period !== 'Semaine' && d.active);
+  const weeklyDishes = dishes.filter((d) => d.period === 'Semaine');
+
+  const countChip = document.getElementById('chip-all-count');
+  if (countChip) {
+    countChip.textContent = 'Tous (' + dailyDishes.length + ')';
+  }
+
+  if (dailyDishes.length === 0) {
+    dailyList.innerHTML =
+      '<div class="bg-light-surface-container-low rounded-lg border border-light-outline-variant/40 p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">' +
+      "Aucun plat n'est activé pour le moment. Revenez bientôt ou contactez Vicky sur WhatsApp." +
+      '</div>';
+  } else {
+    dailyList.innerHTML = dailyDishes.map((dish) => buildDishCardHtml(dish, 'Ajouter')).join('');
+  }
+
+  if (weeklyDishes.length === 0) {
+    weeklyList.innerHTML =
+      '<div class="bg-light-surface-container-low rounded-lg border border-light-outline-variant/40 p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">' +
+      'Aucun plat programmé pour la semaine pour le moment.' +
+      '</div>';
+  } else {
+    weeklyList.innerHTML = weeklyDishes.map((dish) => buildDishCardHtml(dish, 'Réserver')).join('');
+  }
+  filterCategory(currentCategory, document.querySelector('.cat-chip[data-cat="' + currentCategory + '"]'));
+}
+
+function buildDishCardHtml(dish, actionLabel) {
+  const dishImages = Array.isArray(dish.images) && dish.images.length
+    ? dish.images
+    : [dish.image || 'assets/images/logo-violet.png'];
+  const imagesHtml = dishImages.length > 1
+    ? '<div class="grid grid-cols-2 gap-px">' + dishImages.map((src) =>
+        '<img src="' + escapeHtml(src) + '" alt="' + escapeHtml(dish.alt || dish.name) + '" class="w-full h-44 object-cover">'
+      ).join('') + '</div>'
+    : '<img src="' + escapeHtml(dishImages[0]) + '" alt="' + escapeHtml(dish.alt || dish.name) + '" class="w-full h-44 object-cover">';
+  const badgeCls =
+    dish.badge === 'Menu du jour'
+      ? 'bg-light-secondary-container text-light-on-secondary-container'
+      : 'bg-light-surface-variant text-light-on-surface-variant';
+
+  return (
+    '<article data-category="' + escapeHtml(dish.category || 'local') + '" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="dish-card bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/40 overflow-hidden flex flex-col">' +
+      imagesHtml +
+      '<div class="p-gutter-lg flex flex-col gap-gutter-sm">' +
+        '<header class="flex items-start justify-between gap-gutter-sm">' +
+          '<div class="flex flex-col gap-gutter-xs">' +
+            '<span class="inline-flex w-fit px-gutter-sm py-gutter-xs rounded-full ' + badgeCls + ' font-body text-label-sm" data-design-text-token="label-sm">' + escapeHtml(dish.badge || dish.period) + '</span>' +
+            '<h2 class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">' + escapeHtml(dish.name) + '</h2>' +
+          '</div>' +
+          '<span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">' + formatPrice(dish.price) + '</span>' +
+        '</header>' +
+        '<p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">' + escapeHtml(dish.description || 'Plat cuisiné le matin même avec des produits frais.') + '</p>' +
+        '<footer class="flex items-center justify-between pt-gutter-xs">' +
+          '<span class="font-body text-body-sm text-light-tertiary" data-design-text-token="body-sm">' + escapeHtml(dish.prepTime || 'Prêt en 15 min') + '</span>' +
+          '<button type="button" onclick="addDish(\'' + escapeHtml(dish.id) + '\')" class="inline-flex items-center gap-gutter-xs bg-light-primary text-light-on-primary px-gutter-lg py-gutter-sm rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">' +
+            '<span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>' +
+            '<span class="font-headline text-label-lg" data-design-text-token="label-lg">' + actionLabel + '</span>' +
+          '</button>' +
+        '</footer>' +
+      '</div>' +
+    '</article>'
+  );
+}
+
+/* =========================================================
+ * Page : Panier & Commande WhatsApp (panier.html)
+ * ========================================================= */
+function restoreClientInfo() {
+  const nameEl = document.getElementById('client-name');
+  const phoneEl = document.getElementById('client-phone');
+  const addrEl = document.getElementById('client-address');
+  const noteEl = document.getElementById('client-note');
+  if (!nameEl || !addrEl || !noteEl) return;
+
+  const saved = readJson(VICKY_CONFIG.storageKeys.client, null);
+  if (saved) {
+    if (saved.name) nameEl.value = saved.name;
+    if (saved.phone && phoneEl) phoneEl.value = saved.phone;
+    if (saved.addr) addrEl.value = saved.addr;
+    if (saved.note) noteEl.value = saved.note;
+  }
+}
+
+function renderCartPage() {
+  const container = document.getElementById('cart-items-container');
+  if (!container) return;
+
+  const { items, subtotal, delivery, total } = getCartTotals();
+
+  if (items.length === 0) {
+    container.innerHTML =
+      '<div class="bg-light-surface-container-low rounded-lg border border-light-outline-variant/40 p-gutter-xl flex flex-col items-center gap-gutter-md text-center">' +
+        '<span class="material-symbols-outlined text-headline-lg text-light-outline" aria-hidden="true">shopping_bag</span>' +
+        '<p class="font-body text-body-md text-light-on-surface-variant">Votre panier est vide pour le moment.</p>' +
+        '<a href="carte.html" class="inline-flex items-center gap-gutter-xs bg-light-primary text-light-on-primary px-gutter-xl py-gutter-sm rounded-full font-headline text-label-lg">Parcourir la carte</a>' +
+      '</div>';
+  } else {
+    container.innerHTML = items
+      .map(({ dish, qty, lineTotal }) => {
+        const imgSrc = dish.image || 'assets/images/logo-violet.png';
+        return (
+          '<article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/40 p-gutter-md flex items-center gap-gutter-md">' +
+            '<img src="' + escapeHtml(imgSrc) + '" alt="' + escapeHtml(dish.alt || dish.shortName) + '" class="w-20 h-20 rounded-md object-cover shrink-0">' +
+            '<div class="flex-1 min-w-0 flex flex-col gap-gutter-sm">' +
+              '<div class="flex items-start justify-between gap-gutter-xs">' +
+                '<h3 class="font-headline text-title-lg text-light-on-surface leading-snug" data-design-text-token="title-lg">' + escapeHtml(dish.shortName || dish.name) + '</h3>' +
+                '<span class="font-mono text-mono-sm text-light-primary tabular-nums shrink-0" data-design-text-token="mono-sm">' + formatPrice(dish.price) + '</span>' +
+              '</div>' +
+              '<div class="flex items-center justify-between gap-gutter-sm">' +
+                '<div role="group" aria-label="Quantité ' + escapeHtml(dish.shortName || dish.name) + '" data-component-id="stepper-standard" data-component-type="stepper" data-component-variant="standard" class="inline-flex items-center gap-gutter-sm bg-light-surface-container rounded-full p-gutter-xs border border-light-outline-variant/50">' +
+                  '<button type="button" onclick="updateQty(\'' + escapeHtml(dish.id) + '\', -1)" aria-label="Diminuer la quantité" class="w-8 h-8 rounded-full bg-light-surface-container-lowest text-light-on-surface flex items-center justify-center hover:bg-light-surface-variant">' +
+                    '<span class="material-symbols-outlined text-title-md" aria-hidden="true">remove</span>' +
+                  '</button>' +
+                  '<input id="qty-' + escapeHtml(dish.id) + '" type="number" inputmode="numeric" min="0" max="20" step="1" value="' + qty + '" aria-label="Quantité ' + escapeHtml(dish.shortName || dish.name) + '" class="w-8 text-center bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface tabular-nums focus:ring-0" readonly>' +
+                  '<button type="button" onclick="updateQty(\'' + escapeHtml(dish.id) + '\', 1)" aria-label="Augmenter la quantité" class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center hover:bg-light-primary-container">' +
+                    '<span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>' +
+                  '</button>' +
+                '</div>' +
+                '<span id="line-' + escapeHtml(dish.id) + '" class="font-mono text-mono-sm text-light-on-surface tabular-nums" data-design-text-token="mono-sm">' + formatPrice(lineTotal) + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+  }
+
+  const subEl = document.getElementById('subtotal-val');
+  const delEl = document.getElementById('delivery-val');
+  const totEl = document.getElementById('total-val');
+  if (subEl) subEl.textContent = formatPrice(subtotal);
+  if (delEl) delEl.textContent = formatPrice(delivery);
+  if (totEl) totEl.textContent = formatPrice(total);
+}
+
+function updateQty(itemId, delta) {
+  const cart = getCart();
+  const next = Math.max(0, Math.min(20, (Number(cart[itemId]) || 0) + delta));
+  if (next === 0) {
+    delete cart[itemId];
+  } else {
+    cart[itemId] = next;
+  }
+  saveCart(cart);
+  renderCartPage();
+}
+
+async function sendWhatsApp() {
+  const { items, total } = getCartTotals();
+  const preview = document.getElementById('wa-preview');
+  const fallbackLink = document.getElementById('wa-fallback-link');
+  const btn = document.getElementById('btn-order-whatsapp');
+  const btnLabel = document.getElementById('btn-order-label');
+
+  if (items.length === 0) {
+    if (preview) preview.textContent = 'Ajoutez au moins un plat avant de commander.';
+    return;
+  }
+
+  const name = (document.getElementById('client-name')?.value || '').trim() || 'Client';
+  const phone = (document.getElementById('client-phone')?.value || '').trim();
+  const addr = (document.getElementById('client-address')?.value || '').trim() || 'Cotonou';
+  const note = (document.getElementById('client-note')?.value || '').trim();
+
+  writeJson(VICKY_CONFIG.storageKeys.client, { name, phone, addr, note });
+
+  if (btn) btn.disabled = true;
+  if (btnLabel) btnLabel.textContent = 'Enregistrement...';
+
+  let orderCode = '';
+  let finalTotal = total;
+
+  if (window.location.protocol !== 'file:') {
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientName: name,
+          clientPhone: phone,
+          clientAddress: addr,
+          clientNote: note,
+          items: items.map(({ dish, qty }) => ({ dishId: dish.id, qty })),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        orderCode = data.order?.orderCode || '';
+        if (data.order?.total) finalTotal = data.order.total;
+      }
+    } catch {
+      // Si l'API n'est pas joignable, la redirection WhatsApp reste fonctionnelle
+    }
+  }
+
+  if (btn) btn.disabled = false;
+  if (btnLabel) btnLabel.textContent = 'Commander via WhatsApp';
+
+  let msg = "Bonjour Vicky's Food Express ! Voici ma commande";
+  msg += orderCode ? ' (' + orderCode + ') :\n' : ' :\n';
+  for (const { dish, qty } of items) {
+    msg += '- ' + qty + 'x ' + (dish.shortName || dish.name) + '\n';
+  }
+  msg += 'Total (livraison incluse) : ' + formatPrice(finalTotal) + '\n';
+  msg += 'Client : ' + name;
+  if (phone) msg += ' (' + phone + ')';
+  msg += '\nAdresse : ' + addr;
+  if (note) msg += '\nNote : ' + note;
+
+  const url = 'https://wa.me/' + VICKY_CONFIG.whatsappPhone + '?text=' + encodeURIComponent(msg);
+  if (preview) {
+    preview.textContent = orderCode
+      ? 'Commande ' + orderCode + ' enregistrée (' + formatPrice(finalTotal) + ').'
+      : 'Message prêt pour WhatsApp (' + formatPrice(finalTotal) + ').';
+  }
+  if (fallbackLink) {
+    fallbackLink.href = url;
+    fallbackLink.classList.remove('hidden');
+  }
+  window.open(url, '_blank');
+}
+
+/* =========================================================
+ * Page : Espace Vicky / Gestion (gestion.html)
+ * ========================================================= */
+let selectedCompressedBlobs = [];
+let dishPreviewUrls = [];
+
+async function initGestionPage() {
+  const loginSec = document.getElementById('admin-login-section');
+  const dashSec = document.getElementById('admin-dashboard-section');
+  if (!loginSec || !dashSec) return;
+
+  if (window.location.protocol === 'file:') {
+    showAdminDashboard();
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    const data = await res.json();
+    if (data.authenticated) {
+      await showAdminDashboard();
+    } else {
+      loginSec.classList.remove('hidden');
+      dashSec.classList.add('hidden');
+    }
+  } catch {
+    loginSec.classList.remove('hidden');
+    dashSec.classList.add('hidden');
+  }
+}
+
+async function showAdminDashboard() {
+  document.getElementById('admin-login-section')?.classList.add('hidden');
+  document.getElementById('admin-dashboard-section')?.classList.remove('hidden');
+  await fetchDishesFromApi(true);
+  renderGestionDishes();
+  await loadAdminOrders();
+}
+
+async function loginAdmin(event) {
+  event.preventDefault();
+  const pwdInput = document.getElementById('admin-password');
+  const errEl = document.getElementById('login-error');
+  const btn = document.getElementById('login-btn');
+  if (!pwdInput) return;
+
+  if (errEl) errEl.classList.add('hidden');
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ password: pwdInput.value }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (errEl) {
+        errEl.textContent = data.error || 'Connexion impossible.';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+    pwdInput.value = '';
+    await showAdminDashboard();
+  } catch {
+    if (errEl) {
+      errEl.textContent = 'Serveur inaccessible.';
+      errEl.classList.remove('hidden');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function logoutAdmin() {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } catch {
+    // Ignore
+  }
+  document.getElementById('admin-dashboard-section')?.classList.add('hidden');
+  document.getElementById('admin-login-section')?.classList.remove('hidden');
+}
+
+function switchAdminTab(target) {
+  const tabMenu = document.getElementById('admin-tab-menu');
+  const tabOrders = document.getElementById('admin-tab-orders');
+  const panelMenu = document.getElementById('admin-panel-menu');
+  const panelOrders = document.getElementById('admin-panel-orders');
+  if (!tabMenu || !tabOrders || !panelMenu || !panelOrders) return;
+
+  const activeCls = 'px-gutter-md py-gutter-sm rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change';
+  const inactiveCls = 'px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+
+  if (target === 'menu') {
+    tabMenu.setAttribute('aria-selected', 'true');
+    tabOrders.setAttribute('aria-selected', 'false');
+    tabMenu.className = activeCls;
+    tabOrders.className = inactiveCls;
+    panelMenu.removeAttribute('hidden');
+    panelOrders.setAttribute('hidden', '');
+  } else {
+    tabOrders.setAttribute('aria-selected', 'true');
+    tabMenu.setAttribute('aria-selected', 'false');
+    tabOrders.className = activeCls;
+    tabMenu.className = inactiveCls;
+    panelOrders.removeAttribute('hidden');
+    panelMenu.setAttribute('hidden', '');
+    loadAdminOrders();
+  }
+}
+
+function renderGestionDishes() {
+  const list = document.getElementById('dish-list');
+  if (!list) return;
+
+  const dishes = getDishes();
+  if (dishes.length === 0) {
+    list.innerHTML =
+      '<div class="bg-light-surface-container-low rounded-lg border border-light-outline-variant/40 p-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">' +
+      'Aucun plat enregistré. Ajoutez votre premier plat ci-dessous.' +
+      '</div>';
+    updateActiveCount();
+    return;
+  }
+
+  list.innerHTML = dishes
+    .map((dish) => {
+      const checkedAttr = dish.active ? 'checked' : '';
+      const badgeCls =
+        dish.period === 'Semaine'
+          ? 'bg-light-surface-variant text-light-on-surface-variant'
+          : 'bg-light-surface-container text-light-on-surface-variant';
+      return (
+        '<div class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/40 p-gutter-md flex items-center justify-between gap-gutter-md">' +
+          '<div class="flex items-center gap-gutter-md min-w-0">' +
+            '<img src="' + escapeHtml(dish.image || 'assets/images/logo-violet.png') + '" alt="" class="w-12 h-12 rounded-md object-cover shrink-0 bg-light-surface-container">' +
+            '<div class="flex flex-col gap-gutter-xs min-w-0">' +
+              '<span class="font-headline text-title-lg text-light-on-surface truncate" data-design-text-token="title-lg">' + escapeHtml(dish.shortName || dish.name) + '</span>' +
+              '<div class="flex items-center gap-gutter-sm">' +
+                '<span class="font-mono text-mono-sm text-light-primary tabular-nums" data-design-text-token="mono-sm">' + formatPrice(dish.price) + '</span>' +
+                '<span class="px-gutter-sm py-gutter-xs rounded-full ' + badgeCls + ' font-body text-label-sm" data-design-text-token="label-sm">' + escapeHtml(dish.period) + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex items-center gap-gutter-sm shrink-0">' +
+            '<label class="relative inline-flex items-center cursor-pointer">' +
+              '<input type="checkbox" ' + checkedAttr + ' onchange="toggleDishActive(\'' + escapeHtml(dish.id) + '\', this.checked)" class="dish-toggle sr-only peer" aria-label="Activer ' + escapeHtml(dish.shortName || dish.name) + '">' +
+              '<div class="w-12 h-7 bg-light-surface-container-highest rounded-full peer peer-checked:bg-light-primary transition-colors duration-state-change"></div>' +
+              '<div class="absolute left-1 top-1 w-5 h-5 bg-light-surface-container-lowest rounded-full transition-transform duration-state-change peer-checked:translate-x-5"></div>' +
+            '</label>' +
+            '<button type="button" onclick="deleteDish(\'' + escapeHtml(dish.id) + '\')" aria-label="Supprimer ' + escapeHtml(dish.shortName || dish.name) + '" class="w-9 h-9 rounded-full text-light-outline hover:text-light-error hover:bg-light-error-container/40 flex items-center justify-center transition-colors">' +
+              '<span class="material-symbols-outlined text-title-md" aria-hidden="true">delete</span>' +
+            '</button>' +
+          '</div>' +
+        '</div>'
+      );
+    })
+    .join('');
+
+  updateActiveCount();
+}
+
+async function toggleDishActive(dishId, isActive) {
+  const dishes = getDishes();
+  const target = dishes.find((d) => d.id === dishId);
+  if (target) {
+    target.active = Boolean(isActive);
+    saveDishesLocal(dishes);
+  }
+  updateActiveCount();
+
+  if (window.location.protocol !== 'file:') {
+    try {
+      await fetch('/api/dishes/' + encodeURIComponent(dishId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ active: Boolean(isActive) }),
+      });
+    } catch {
+      // Ignore network error
+    }
+  }
+}
+
+async function deleteDish(dishId) {
+  const dishes = getDishes();
+  const dish = dishes.find((d) => d.id === dishId);
+  if (!dish || !window.confirm('Supprimer "' + (dish.shortName || dish.name) + '" du menu ?')) return;
+
+  if (window.location.protocol !== 'file:') {
+    try {
+      const res = await fetch('/api/dishes/' + encodeURIComponent(dishId), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) return;
+    } catch {
+      return;
+    }
+  }
+
+  saveDishesLocal(dishes.filter((d) => d.id !== dishId));
+  renderGestionDishes();
+}
+
+function updateActiveCount() {
+  const countEl = document.getElementById('active-count');
+  if (!countEl) return;
+  const checked = document.querySelectorAll('.dish-toggle:checked').length;
+  countEl.textContent = checked + (checked > 1 ? ' actifs' : ' actif');
+}
+
+function compressImageFile(file, maxWidth = 1200, quality = 0.82) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', quality);
+      };
+      img.onerror = () => resolve(file);
+      img.src = e.target.result;
+    };
+    reader.onerror = () => resolve(file);
+    reader.readAsDataURL(file);
+  });
+}
+
+function clearDishImagePreviews() {
+  const preview = document.getElementById('new-dish-preview');
+  dishPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+  dishPreviewUrls = [];
+  if (preview) {
+    preview.replaceChildren();
+    preview.classList.add('hidden');
+  }
+}
+
+async function previewDishImage(input) {
+  const files = Array.from(input.files || []);
+  const feedback = document.getElementById('publish-feedback');
+  selectedCompressedBlobs = [];
+  clearDishImagePreviews();
+
+  if (files.length > 2) {
+    input.value = '';
+    showPublishFeedback(feedback, 'Vous pouvez sélectionner au maximum 2 photos.', true);
+    return;
+  }
+
+  for (const file of files) {
+    selectedCompressedBlobs.push(await compressImageFile(file));
+  }
+
+  const preview = document.getElementById('new-dish-preview');
+  if (preview && selectedCompressedBlobs.length) {
+    selectedCompressedBlobs.forEach((blob, index) => {
+      const url = URL.createObjectURL(blob);
+      dishPreviewUrls.push(url);
+      const image = document.createElement('img');
+      image.src = url;
+      image.alt = 'Aperçu de la photo ' + (index + 1);
+      image.className = 'w-full h-36 object-cover rounded-md border border-light-outline-variant/50';
+      preview.appendChild(image);
+    });
+    preview.classList.remove('hidden');
+  }
+}
+
+async function publishDish() {
+  const nameInput = document.getElementById('new-dish-name');
+  const priceInput = document.getElementById('new-dish-price');
+  const periodInput = document.getElementById('new-dish-period');
+  const catInput = document.getElementById('new-dish-category');
+  const prepInput = document.getElementById('new-dish-prep');
+  const descInput = document.getElementById('new-dish-description');
+  const fileInput = document.getElementById('new-dish-image');
+  const feedback = document.getElementById('publish-feedback');
+  const btn = document.getElementById('publish-dish-btn');
+  const btnLabel = document.getElementById('publish-dish-label');
+
+  const rawName = (nameInput?.value || '').trim();
+  if (!rawName) {
+    console.warn('[publication plat] Nom du plat manquant.');
+    showPublishFeedback(document.getElementById('publish-feedback'), 'Veuillez renseigner le nom du plat.', true);
+    return;
+  }
+
+  const price = Math.max(100, parseInt(priceInput?.value || '1500', 10) || 1500);
+  const period = periodInput?.value || 'Menu du jour';
+  const category = catInput?.value || 'local';
+  const prepTime = (prepInput?.value || '').trim() || (period === 'Semaine' ? 'Sur commande' : 'Prêt en 15 min');
+  const description = (descInput?.value || '').trim() || 'Plat maison préparé par Vicky avec des ingrédients frais du marché.';
+
+  if (btn) btn.disabled = true;
+  if (btnLabel) btnLabel.textContent = 'Publication...';
+
+  try {
+    let createdDish = null;
+    if (window.location.protocol !== 'file:') {
+      const formData = new FormData();
+      formData.append('name', rawName);
+      formData.append('price', String(price));
+      formData.append('period', period);
+      formData.append('category', category);
+      formData.append('prepTime', prepTime);
+      formData.append('description', description);
+      selectedCompressedBlobs.forEach((blob, index) => {
+        const fieldName = selectedCompressedBlobs.length === 1 ? 'image' : 'images';
+        formData.append(fieldName, blob, 'plat-' + (index + 1) + '.jpg');
+      });
+
+      const res = await fetch('/api/dishes', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        console.error('[publication plat] Échec de la requête API', {
+          status: res.status,
+          statusText: res.statusText,
+          error: data.error || 'Erreur lors de la publication.',
+          submittedFields: Array.from(formData.keys()),
+          selectedImageCount: selectedCompressedBlobs.length,
+        });
+        showPublishFeedback(feedback, data.error || 'Erreur lors de la publication.', true);
+        return;
+      }
+      createdDish = data.dish;
+    } else {
+      createdDish = {
+        id: 'plat-' + Date.now(),
+        name: rawName,
+        shortName: rawName,
+        price,
+        category,
+        period,
+        badge: period,
+        prepTime,
+        description,
+        image: '',
+        alt: rawName,
+        active: true,
+      };
+    }
+
+    const dishes = getDishes();
+    dishes.unshift(createdDish);
+    saveDishesLocal(dishes);
+
+    nameInput.value = '';
+    if (priceInput) priceInput.value = '';
+    if (prepInput) prepInput.value = '';
+    if (descInput) descInput.value = '';
+    if (fileInput) fileInput.value = '';
+    selectedCompressedBlobs = [];
+    clearDishImagePreviews();
+
+    renderGestionDishes();
+    showPublishFeedback(feedback, 'Menu mis à jour avec succès sur la carte !', false);
+  } catch {
+    showPublishFeedback(feedback, 'Erreur réseau lors de la publication.', true);
+  } finally {
+    if (btn) btn.disabled = false;
+    if (btnLabel) btnLabel.textContent = 'Publier le plat';
+  }
+}
+
+function showPublishFeedback(el, msg, isError) {
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'font-body text-body-sm text-center ' + (isError ? 'text-light-error' : 'text-light-tertiary');
+  el.classList.remove('hidden');
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => el.classList.add('hidden'), 3500);
+}
+
+async function loadAdminOrders() {
+  const container = document.getElementById('orders-list');
+  if (!container) return;
+
+  if (window.location.protocol === 'file:') {
+    container.innerHTML = '<p class="font-body text-body-md text-light-on-surface-variant">Démarrez le serveur Node.js pour voir les commandes enregistrées en base.</p>';
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/orders', { credentials: 'same-origin' });
+    if (!res.ok) {
+      container.innerHTML = '<p class="font-body text-body-md text-light-on-surface-variant">Impossible de charger les commandes.</p>';
+      return;
+    }
+    const data = await res.json();
+    const orders = data.orders || [];
+
+    const tabLabel = document.getElementById('orders-tab-label');
+    if (tabLabel) tabLabel.textContent = 'Commandes (' + orders.length + ')';
+
+    if (orders.length === 0) {
+      container.innerHTML =
+        '<div class="bg-light-surface-container-low rounded-lg border border-light-outline-variant/40 p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">' +
+        'Aucune commande enregistrée pour le moment.' +
+        '</div>';
+      return;
+    }
+
+    container.innerHTML = orders
+      .map((order) => {
+        const dateStr = new Date(order.createdAt).toLocaleString('fr-FR', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        const itemsHtml = (order.items || [])
+          .map((it) => '<li>' + it.qty + '× ' + escapeHtml(it.name) + ' (' + formatPrice(it.lineTotal) + ')</li>')
+          .join('');
+        return (
+          '<article class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/40 p-gutter-lg flex flex-col gap-gutter-sm">' +
+            '<div class="flex items-center justify-between gap-gutter-sm">' +
+              '<span class="font-mono text-mono-sm text-light-primary">' + escapeHtml(order.orderCode) + '</span>' +
+              '<span class="font-body text-body-sm text-light-on-surface-variant">' + escapeHtml(dateStr) + '</span>' +
+            '</div>' +
+            '<div class="flex flex-col gap-gutter-xs">' +
+              '<span class="font-headline text-title-lg text-light-on-surface">' + escapeHtml(order.clientName) + (order.clientPhone ? ' • ' + escapeHtml(order.clientPhone) : '') + '</span>' +
+              '<span class="font-body text-body-sm text-light-on-surface-variant">' + escapeHtml(order.clientAddress) + '</span>' +
+              (order.clientNote ? '<span class="font-body text-body-sm text-light-secondary">Note : ' + escapeHtml(order.clientNote) + '</span>' : '') +
+            '</div>' +
+            '<ul class="font-body text-body-sm text-light-on-surface list-disc list-inside border-t border-light-outline-variant/30 pt-gutter-sm">' + itemsHtml + '</ul>' +
+            '<div class="flex items-center justify-end border-t border-light-outline-variant/30 pt-gutter-sm">' +
+              '<span class="font-headline text-title-lg text-light-primary tabular-nums">' + formatPrice(order.total) + '</span>' +
+            '</div>' +
+          '</article>'
+        );
+      })
+      .join('');
+  } catch {
+    container.innerHTML = '<p class="font-body text-body-md text-light-on-surface-variant">Erreur de connexion au serveur.</p>';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await fetchDishesFromApi(false);
+  syncCartIndicators();
+  renderCarteDishes();
+  restoreClientInfo();
+  renderCartPage();
+  await initGestionPage();
+});

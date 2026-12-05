@@ -1,0 +1,27 @@
+{
+  "name": "vickys-food-express",
+  "version": "1.0.0",
+  "description": "Site vitrine, commande WhatsApp et gestion du menu pour Vicky's Food Express",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.13",
+    "@neon/env": "^2.1.16",
+    "@neon/functions": "^0.11.0",
+    "@neon/realtime": "^0.2.2",
+    "cloudinary": "^2.6.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.5.0",
+    "pg": "^8.14.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

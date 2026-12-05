@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Carte &amp; Menus — Vicky's Food Express</title>
+  <link rel="icon" type="image/png" href="assets/images/logo.png">
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="assets/js/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Varela+Round&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+  <div class="min-h-screen max-w-md mx-auto bg-light-surface flex flex-col">
+
+    <!-- En-tête site web avec menu hamburger -->
+    <header class="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant/40 px-page-margin py-gutter-md flex items-center justify-between gap-gutter-md">
+      <a href="index.html" class="flex items-center gap-gutter-md">
+        <img src="assets/images/logo.png" alt="Logo Vicky's Food Express" class="w-11 h-11 rounded-full object-cover border border-light-outline-variant/50 bg-light-surface-container-lowest">
+        <div class="flex flex-col">
+          <span class="font-headline text-title-lg text-light-on-surface leading-tight" data-design-text-token="title-lg">Vicky's Food Express</span>
+          <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Cuisine béninoise maison</span>
+        </div>
+      </a>
+      <div class="flex items-center gap-gutter-sm">
+        <a href="panier.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Ouvrir le panier" class="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container text-light-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">shopping_bag</span>
+          <span id="cart-badge" class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-light-primary text-light-on-primary font-mono text-label-sm flex items-center justify-center tabular-nums">0</span>
+        </a>
+        <button type="button" id="menu-toggle" onclick="toggleMenu()" aria-label="Ouvrir le menu de navigation" aria-expanded="false" aria-controls="mobile-nav-menu" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container text-light-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-high">
+          <span id="menu-icon" class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Menu hamburger déroulant -->
+    <nav id="mobile-nav-menu" aria-label="Menu principal" class="hidden sticky top-16 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant/40 px-page-margin py-gutter-lg shadow-sm">
+      <ul class="flex flex-col gap-gutter-xs">
+        <li>
+          <a href="index.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-light-on-surface hover:bg-light-surface-container font-headline text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+            <span data-design-text-token="label-lg">Accueil</span>
+          </a>
+        </li>
+        <li>
+          <a href="carte.html" aria-current="page" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-light-surface-variant text-light-primary font-headline text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">restaurant_menu</span>
+            <span data-design-text-token="label-lg">Carte &amp; Menus</span>
+          </a>
+        </li>
+        <li>
+          <a href="panier.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-light-on-surface hover:bg-light-surface-container font-headline text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">shopping_bag</span>
+            <span data-design-text-token="label-lg">Panier &amp; Commande</span>
+          </a>
+        </li>
+        <li>
+          <a href="gestion.html" class="flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md text-light-on-surface hover:bg-light-surface-container font-headline text-label-lg">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">edit_note</span>
+            <span data-design-text-token="label-lg">Espace Vicky (Gestion)</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <main class="flex-1 px-page-margin pt-gutter-lg pb-24 flex flex-col gap-gutter-lg">
+
+      <!-- Titre de page -->
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-light-on-surface" data-design-text-token="headline-lg">
+          La Carte &amp; Menus
+        </h1>
+        <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
+          Filtrez entre les plats disponibles aujourd'hui et le programme de la semaine.
+        </p>
+      </div>
+
+      <!-- Filtre principal : Menu du jour / De la semaine -->
+      <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="flex flex-col gap-gutter-lg">
+        <div role="tablist" aria-label="Période du menu" class="grid grid-cols-2 gap-gutter-xs p-gutter-xs bg-light-surface-container rounded-full">
+          <button role="tab" id="tab-jour" aria-selected="true" aria-controls="panel-jour" tabindex="0" onclick="switchTab('jour')" class="px-gutter-md py-gutter-sm rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change">
+            <span class="font-headline text-label-lg" data-design-text-token="label-lg">Menu du jour</span>
+          </button>
+          <button role="tab" id="tab-semaine" aria-selected="false" aria-controls="panel-semaine" tabindex="-1" onclick="switchTab('semaine')" class="px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="font-headline text-label-lg" data-design-text-token="label-lg">De la semaine</span>
+          </button>
+        </div>
+
+        <!-- Panel 1 : Menu du jour -->
+        <section role="tabpanel" id="panel-jour" aria-labelledby="tab-jour" tabindex="0" class="flex flex-col gap-gutter-md">
+          <!-- Filtres rapides par type -->
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" id="chip-all-count" data-cat="tous" onclick="filterCategory('tous', this)" class="cat-chip px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-body text-label-md" data-design-text-token="label-md">Tous (0)</button>
+            <button type="button" data-cat="local" onclick="filterCategory('local', this)" class="cat-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-body text-label-md" data-design-text-token="label-md">Plats locaux</button>
+            <button type="button" data-cat="grill" onclick="filterCategory('grill', this)" class="cat-chip px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-body text-label-md" data-design-text-token="label-md">Riz &amp; Grillades</button>
+          </div>
+
+          <!-- Liste des plats du jour (alimentée dynamiquement par app.js) -->
+          <div id="daily-dish-list" class="grid grid-cols-1 gap-gutter-md"></div>
+        </section>
+
+        <!-- Panel 2 : Menu de la semaine -->
+        <section role="tabpanel" id="panel-semaine" aria-labelledby="tab-semaine" tabindex="0" hidden class="flex flex-col gap-gutter-md">
+          <div id="weekly-dish-list" class="grid grid-cols-1 gap-gutter-md"></div>
+        </section>
+      </div>
+
+    </main>
+
+    <!-- Notification d'ajout -->
+    <div id="cart-toast" role="status" aria-live="polite" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-30 px-gutter-lg py-gutter-sm rounded-full bg-light-inverse-surface text-light-inverse-on-surface font-body text-body-sm shadow-md"></div>
+
+    <!-- Barre flottante panier rapide -->
+    <div class="fixed bottom-gutter-lg left-0 right-0 z-20 max-w-md mx-auto px-page-margin pointer-events-none">
+      <a href="panier.html" class="pointer-events-auto flex items-center justify-between gap-gutter-md bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-full shadow-md transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">shopping_bag</span>
+          <span id="floating-cart-label" class="font-headline text-label-lg" data-design-text-token="label-lg">Voir mon panier (0)</span>
+        </div>
+        <span id="floating-cart-total" class="font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">0 FCFA</span>
+      </a>
+    </div>
+
+    <!-- Pied de page site web -->
+    <footer class="border-t border-light-outline-variant/40 bg-light-surface-container-low px-page-margin py-gutter-xl pb-24 flex flex-col gap-gutter-xs text-center">
+      <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Vicky's Food Express</span>
+      <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">WhatsApp : 01 61 24 49 73 • Appel : 01 43 79 41 26</span>
+      <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Ouvert du lundi au samedi, de 10h à 21h</span>
+    </footer>
+
+  </div>
+
+  <script src="assets/js/app.js" defer></script>
+</body>
+</html>

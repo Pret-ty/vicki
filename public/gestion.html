@@ -9,7 +9,11 @@
   <script src="assets/js/tailwind-config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Varela+Round&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } dialog::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(2px); }</style>
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    dialog::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(2px); }
+    [role="tabpanel"][hidden] { display: none !important; }
+  </style>
 </head>
 <body class="bg-light-surface text-light-on-surface font-body">
   <div class="min-h-screen max-w-md mx-auto bg-light-surface flex flex-col">
@@ -102,7 +106,7 @@
               Espace Vicky
             </h1>
             <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">
-              Gérez le menu du jour, vos photos et l'historique des commandes.
+              Gérez le menu, les vidéos événementielles et les commandes.
             </p>
           </div>
           <button type="button" onclick="logoutAdmin()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-body text-label-md hover:bg-light-surface-container-high shrink-0">
@@ -111,10 +115,13 @@
           </button>
         </div>
 
-        <!-- Onglets Menu / Commandes -->
-        <div role="tablist" aria-label="Sections de gestion" class="grid grid-cols-2 gap-gutter-xs p-gutter-xs bg-light-surface-container rounded-full">
+        <!-- Onglets de gestion -->
+        <div role="tablist" aria-label="Sections de gestion" class="grid grid-cols-3 gap-gutter-xs p-gutter-xs bg-light-surface-container rounded-full">
           <button role="tab" id="admin-tab-menu" aria-selected="true" aria-controls="admin-panel-menu" onclick="switchAdminTab('menu')" class="px-gutter-md py-gutter-sm rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change">
             <span class="font-headline text-label-lg">Menu du jour</span>
+          </button>
+          <button role="tab" id="admin-tab-videos" aria-selected="false" aria-controls="admin-panel-videos" onclick="switchAdminTab('videos')" class="px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="font-headline text-label-lg">Vidéos</span>
           </button>
           <button role="tab" id="admin-tab-orders" aria-selected="false" aria-controls="admin-panel-orders" onclick="switchAdminTab('orders')" class="px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change">
             <span id="orders-tab-label" class="font-headline text-label-lg">Commandes</span>
@@ -234,7 +241,48 @@
           </div>
         </div>
 
-        <!-- Onglet 2 : Historique des commandes -->
+        <!-- Onglet 2 : Vidéos événementielles -->
+        <div role="tabpanel" id="admin-panel-videos" aria-labelledby="admin-tab-videos" hidden class="flex flex-col gap-gutter-xl">
+          <section aria-labelledby="event-video-upload-heading" class="rounded-lg border border-light-outline-variant/40 bg-light-surface-container-low p-gutter-lg flex flex-col gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs">
+              <h2 id="event-video-upload-heading" class="font-headline text-headline-md text-light-on-surface">Ajouter une vidéo</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Elle apparaîtra dans le carrousel de la page d’accueil. Formats vidéo acceptés, jusqu’à 100 Mo.</p>
+            </div>
+
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-body text-label-md text-light-on-surface">Titre affiché (obligatoire)</span>
+              <input id="event-video-title" type="text" maxlength="120" required placeholder="Ex. Buffet pour une réception" class="w-full rounded-md bg-light-surface-container-lowest border border-light-outline-variant px-gutter-lg py-gutter-md font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+            </label>
+
+            <label class="flex flex-col gap-gutter-xs">
+              <span class="font-body text-label-md text-light-on-surface">Fichier vidéo (obligatoire)</span>
+              <input id="event-video-file" type="file" accept="video/*" required class="w-full text-body-sm text-light-on-surface-variant file:mr-gutter-md file:py-gutter-xs file:px-gutter-md file:rounded-full file:border-0 file:bg-light-secondary-container file:text-light-on-secondary-container file:font-headline file:text-label-md cursor-pointer">
+            </label>
+
+            <div id="event-video-progress" class="hidden flex flex-col gap-gutter-xs" aria-live="polite">
+              <p id="event-video-progress-label" class="font-body text-body-sm text-light-on-surface-variant">Préparation de l’envoi...</p>
+              <div role="progressbar" aria-label="Progression de l’envoi vidéo" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" class="h-2 overflow-hidden rounded-full bg-light-surface-container-high">
+                <div id="event-video-progress-bar" class="h-full w-0 rounded-full bg-light-primary transition-all duration-200"></div>
+              </div>
+            </div>
+
+            <button id="event-video-upload-btn" type="button" onclick="uploadEventVideo()" class="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-light-primary px-gutter-xl py-gutter-md font-headline text-label-lg text-light-on-primary transition-colors hover:bg-light-primary-container disabled:cursor-wait disabled:opacity-60">
+              <span id="event-video-upload-label">Publier la vidéo</span>
+            </button>
+            <p id="event-video-feedback" class="hidden text-center font-body text-body-sm" role="status" aria-live="polite"></p>
+          </section>
+
+          <section aria-labelledby="event-video-list-heading" class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-sm">
+              <h2 id="event-video-list-heading" class="font-headline text-headline-md text-light-on-surface">Vidéos publiées</h2>
+              <span id="event-video-count" class="shrink-0 font-body text-label-md text-light-on-surface-variant"></span>
+            </div>
+            <p id="event-video-limit-note" class="hidden rounded-md bg-light-secondary-container/50 p-gutter-md font-body text-body-sm text-light-on-surface-variant">Limite atteinte. Supprimez une vidéo pour en ajouter une autre.</p>
+            <div id="event-video-admin-list" class="flex flex-col gap-gutter-sm"></div>
+          </section>
+        </div>
+
+        <!-- Onglet 3 : Historique des commandes -->
         <div role="tabpanel" id="admin-panel-orders" aria-labelledby="admin-tab-orders" hidden class="flex flex-col gap-gutter-md">
           <div class="flex items-center justify-between">
             <h2 class="font-headline text-headline-md text-light-on-surface">Historique des commandes</h2>

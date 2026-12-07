@@ -34,3 +34,10 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS event_videos (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL CHECK (char_length(title) BETWEEN 1 AND 120),
+  public_id TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

@@ -21,9 +21,14 @@ const {
   isCloudinaryConfigured,
   uploadImageBuffer,
   destroyImage,
+  createVideoUploadSignature,
+  isEventVideoPublicId,
+  getVideoPlaybackUrl,
+  destroyVideo,
 } = require('../lib/cloudinary');
 
 const app = express();
+const MAX_EVENT_VIDEOS = 5;
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 4 * 1024 * 1024 },
@@ -95,6 +100,131 @@ app.get('/api/dishes', async (req, res, next) => {
       : "SELECT * FROM dishes WHERE active = TRUE OR period = 'Semaine' ORDER BY created_at DESC";
     const { rows } = await db.query(query);
     res.json({ dishes: rows.map(mapDishRow) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/event-videos', async (req, res, next) => {
+  try {
+    await ensureSchema();
+    const db = getPool();
+    const { rows } = await db.query(
+      'SELECT id, title, public_id, created_at FROM event_videos ORDER BY created_at DESC'
+    );
+    res.json({
+      maxVideos: MAX_EVENT_VIDEOS,
+      videos: rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        url: getVideoPlaybackUrl(row.public_id),
+        createdAt: row.created_at,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/event-videos/upload-signature', requireAdmin, async (req, res, next) => {
+  try {
+    await ensureSchema();
+    const db = getPool();
+    const { rows } = await db.query('SELECT COUNT(*)::int AS count FROM event_videos');
+    if (rows[0].count >= MAX_EVENT_VIDEOS) {
+      return res.status(409).json({ error: 'Limite de 5 vidéos atteinte. Supprimez-en une avant un nouvel envoi.' });
+    }
+    res.json(createVideoUploadSignature());
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/event-videos', requireAdmin, async (req, res, next) => {
+  let cleanupPublicId = '';
+  let client = null;
+  let transactionOpen = false;
+  try {
+    const title = String(req.body?.title || '').trim();
+    const publicId = String(req.body?.publicId || '').trim();
+    if (!title || title.length > 120 || !isEventVideoPublicId(publicId)) {
+      return res.status(400).json({ error: 'Titre et vidéo événementielle valides requis.' });
+    }
+
+    cleanupPublicId = publicId;
+    await ensureSchema();
+    const videoUrl = getVideoPlaybackUrl(publicId);
+    client = await getPool().connect();
+    await client.query('BEGIN');
+    transactionOpen = true;
+    await client.query('LOCK TABLE event_videos IN EXCLUSIVE MODE');
+    const { rows: countRows } = await client.query('SELECT COUNT(*)::int AS count FROM event_videos');
+    if (countRows[0].count >= MAX_EVENT_VIDEOS) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      await destroyVideo(publicId);
+      cleanupPublicId = '';
+      return res.status(409).json({ error: 'Limite de 5 vidéos atteinte. Supprimez-en une avant un nouvel envoi.' });
+    }
+    const { rows } = await client.query(
+      'INSERT INTO event_videos (title, public_id) VALUES ($1, $2) RETURNING id, title, public_id, created_at',
+      [title, publicId]
+    );
+    await client.query('COMMIT');
+    transactionOpen = false;
+    cleanupPublicId = '';
+    res.status(201).json({
+      video: {
+        id: rows[0].id,
+        title: rows[0].title,
+        url: videoUrl,
+        createdAt: rows[0].created_at,
+      },
+    });
+  } catch (err) {
+    if (client && transactionOpen) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('[vidéo événementielle] Annulation de transaction impossible.', rollbackError);
+      }
+    }
+    if (cleanupPublicId && err.code !== '23505') {
+      try {
+        await destroyVideo(cleanupPublicId);
+      } catch (cleanupError) {
+        console.error('[vidéo événementielle] Nettoyage Cloudinary impossible', {
+          publicId: cleanupPublicId,
+          error: cleanupError.message,
+        });
+      }
+    }
+    next(err);
+  } finally {
+    client?.release();
+  }
+});
+
+app.delete('/api/event-videos/:id', requireAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'Identifiant de vidéo invalide.' });
+    }
+
+    await ensureSchema();
+    const db = getPool();
+    const { rows } = await db.query(
+      'SELECT public_id FROM event_videos WHERE id = $1',
+      [id]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Vidéo événementielle introuvable.' });
+    }
+
+    await destroyVideo(rows[0].public_id);
+    await db.query('DELETE FROM event_videos WHERE id = $1', [id]);
+    res.json({ deleted: true, id });
   } catch (err) {
     next(err);
   }

@@ -9,7 +9,37 @@
   <script src="assets/js/tailwind-config.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Varela+Round&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes home-reveal {
+      from { opacity: 0; transform: translate3d(0, 24px, 0) scale(.99); filter: blur(5px); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+    }
+    @keyframes home-stagger {
+      from { opacity: 0; transform: translate3d(0, 16px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes home-video-pulse {
+      0%, 100% { transform: scale(1); opacity: .8; }
+      50% { transform: scale(1.12); opacity: 1; }
+    }
+    #home-page.home-motion-ready [data-home-reveal]:not(.is-visible) { opacity: 0; }
+    #home-page [data-home-reveal].is-visible { animation: home-reveal .72s cubic-bezier(.2,.8,.2,1) var(--home-reveal-delay, 0ms) both; }
+    #home-page.home-motion-ready [data-home-stagger] > * { opacity: 0; }
+    #home-page.home-motion-ready [data-home-stagger].is-visible > * { animation: home-stagger .56s cubic-bezier(.2,.8,.2,1) both; }
+    #home-page [data-home-stagger].is-visible > *:nth-child(2) { animation-delay: 90ms; }
+    #home-page [data-home-stagger].is-visible > *:nth-child(3) { animation-delay: 180ms; }
+    #home-page .home-video-icon { animation: home-video-pulse 2.8s ease-in-out infinite; }
+    #home-page .home-event-card, #home-page .home-cta { transition: transform .24s ease, box-shadow .24s ease; }
+    @media (hover: hover) {
+      #home-page .home-event-card:hover { transform: translateY(-5px); box-shadow: 0 12px 28px rgb(82 35 86 / 12%); }
+      #home-page .home-cta:hover { transform: translateY(-2px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #home-page *, #home-page *::before, #home-page *::after { animation: none !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+      #home-page.home-motion-ready [data-home-reveal], #home-page.home-motion-ready [data-home-stagger] > * { opacity: 1; transform: none; filter: none; }
+    }
+  </style>
 </head>
 <body class="bg-light-surface text-light-on-surface font-body">
   <div class="min-h-screen max-w-md mx-auto bg-light-surface flex flex-col">
@@ -64,10 +94,10 @@
       </ul>
     </nav>
 
-    <main class="flex-1 px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-xl">
+    <main id="home-page" class="flex-1 px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-xl">
 
       <!-- Hero accueillant avec la mascotte de Vicky -->
-      <section aria-labelledby="hero-title" class="rounded-xl bg-light-surface-container-low border border-light-outline-variant/40 overflow-hidden flex flex-col">
+      <section aria-labelledby="hero-title" data-home-reveal class="rounded-xl bg-light-surface-container-low border border-light-outline-variant/40 overflow-hidden flex flex-col">
         <div class="relative bg-light-surface-container-lowest pt-gutter-lg px-gutter-lg flex flex-col items-center">
           <span class="self-start px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-headline text-label-sm" data-design-text-token="label-sm">
             Bienvenue chez Vicky
@@ -84,10 +114,10 @@
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-gutter-md pt-gutter-xs">
-            <a href="carte.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
+            <a href="carte.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="home-cta inline-flex items-center justify-center gap-gutter-sm bg-light-primary text-light-on-primary px-gutter-xl py-gutter-md rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-primary-container">
               <span class="font-headline text-label-lg" data-design-text-token="label-lg">Découvrir la carte</span>
             </a>
-            <a href="https://wa.me/2290161244973" target="_blank" rel="noopener" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant px-gutter-lg py-gutter-md rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-surface-container">
+            <a href="https://wa.me/2290161244973" target="_blank" rel="noopener" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="home-cta inline-flex items-center justify-center gap-gutter-sm bg-light-surface-container-lowest text-light-primary border border-light-outline-variant px-gutter-lg py-gutter-md rounded-full transition-colors duration-state-change ease-state-change hover:bg-light-surface-container">
               <span class="font-headline text-label-lg" data-design-text-token="label-lg">WhatsApp direct</span>
             </a>
           </div>
@@ -95,11 +125,11 @@
       </section>
 
       <!-- Pourquoi Vicky's Food Express -->
-      <section aria-labelledby="values-heading" class="flex flex-col gap-gutter-md">
+      <section aria-labelledby="values-heading" data-home-reveal class="flex flex-col gap-gutter-md">
         <h2 id="values-heading" class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
           Notre promesse gourmande
         </h2>
-        <div class="grid grid-cols-1 gap-gutter-sm">
+        <div data-home-reveal data-home-stagger class="grid grid-cols-1 gap-gutter-sm">
           <div class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/40 p-gutter-lg flex items-start gap-gutter-md">
             <span class="material-symbols-outlined text-light-primary text-headline-md shrink-0" aria-hidden="true">skillet</span>
             <div class="flex flex-col gap-gutter-xs">
@@ -122,12 +152,54 @@
         </div>
       </section>
 
+      <!-- Préparations événementielles -->
+      <section aria-labelledby="events-heading" data-home-reveal class="flex flex-col gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="w-fit rounded-full bg-light-secondary-container px-gutter-md py-gutter-xs font-headline text-label-sm text-light-on-secondary-container">Cuisine événementielle</span>
+          <h2 id="events-heading" class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
+            Les grandes occasions ont leur menu
+          </h2>
+          <p class="font-body text-body-md text-light-on-surface-variant text-pretty" data-design-text-token="body-md">
+            Anniversaire, réception ou événement professionnel : confiez-nous la préparation de vos repas.
+          </p>
+        </div>
+
+        <div id="event-video-list" role="region" aria-label="Vidéos de préparations événementielles" tabindex="0" data-home-reveal data-home-stagger class="flex gap-gutter-md overflow-x-auto snap-x snap-mandatory pb-gutter-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
+          <article class="home-event-card min-w-[76%] snap-start overflow-hidden rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest">
+            <div class="aspect-video flex flex-col items-center justify-center gap-gutter-sm bg-gradient-to-br from-light-primary-container to-light-secondary-container text-light-on-surface">
+              <span class="home-video-icon material-symbols-outlined text-headline-lg text-light-primary" aria-hidden="true">movie</span>
+              <span class="font-headline text-label-md">Vidéo à ajouter</span>
+            </div>
+            <h3 class="p-gutter-md font-headline text-title-lg text-light-on-surface">Buffets &amp; réceptions</h3>
+          </article>
+          <article class="home-event-card min-w-[76%] snap-start overflow-hidden rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest">
+            <div class="aspect-video flex flex-col items-center justify-center gap-gutter-sm bg-gradient-to-br from-light-secondary-container to-light-surface-container text-light-on-surface">
+              <span class="home-video-icon material-symbols-outlined text-headline-lg text-light-secondary" aria-hidden="true">movie</span>
+              <span class="font-headline text-label-md">Vidéo à ajouter</span>
+            </div>
+            <h3 class="p-gutter-md font-headline text-title-lg text-light-on-surface">Anniversaires</h3>
+          </article>
+          <article class="home-event-card min-w-[76%] snap-start overflow-hidden rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest">
+            <div class="aspect-video flex flex-col items-center justify-center gap-gutter-sm bg-gradient-to-br from-light-tertiary-container to-light-surface-container text-light-on-surface">
+              <span class="home-video-icon material-symbols-outlined text-headline-lg text-light-tertiary" aria-hidden="true">movie</span>
+              <span class="font-headline text-label-md">Vidéo à ajouter</span>
+            </div>
+            <h3 class="p-gutter-md font-headline text-title-lg text-light-on-surface">Événements professionnels</h3>
+          </article>
+        </div>
+
+        <a href="https://wa.me/2290161244973?text=Bonjour%20Vicky%2C%20je%20souhaite%20un%20devis%20pour%20une%20pr%C3%A9paration%20%C3%A9v%C3%A9nementielle." target="_blank" rel="noopener" class="home-cta inline-flex w-full items-center justify-center gap-gutter-sm rounded-full bg-whatsapp px-gutter-lg py-gutter-md font-headline text-label-lg text-on-whatsapp transition-opacity hover:opacity-90">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat</span>
+          <span>Parler de mon événement sur WhatsApp</span>
+        </a>
+      </section>
+
       <!-- Comment commander -->
-      <section aria-labelledby="steps-heading" class="rounded-lg bg-light-surface-container-low border border-light-outline-variant/40 p-gutter-lg flex flex-col gap-gutter-md">
+      <section aria-labelledby="steps-heading" data-home-reveal class="rounded-lg bg-light-surface-container-low border border-light-outline-variant/40 p-gutter-lg flex flex-col gap-gutter-md">
         <h2 id="steps-heading" class="font-headline text-headline-md text-light-on-surface" data-design-text-token="headline-md">
           Commander en 3 gestes
         </h2>
-        <ol class="flex flex-col gap-gutter-md">
+        <ol data-home-reveal data-home-stagger class="flex flex-col gap-gutter-md">
           <li class="flex items-center gap-gutter-md">
             <span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary font-headline text-label-lg flex items-center justify-center shrink-0">1</span>
             <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Consultez le menu du jour ou de la semaine sur la carte.</span>
@@ -144,7 +216,7 @@
       </section>
 
       <!-- Raccourcis vers la carte et l'espace restauratrice -->
-      <section aria-labelledby="discover-heading" class="grid grid-cols-2 gap-gutter-md">
+      <section aria-labelledby="discover-heading" data-home-reveal data-home-stagger class="grid grid-cols-2 gap-gutter-md">
         <h2 id="discover-heading" class="sr-only">Accès rapides</h2>
         <a href="carte.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-light-surface-container-lowest rounded-lg border border-light-outline-variant/40 p-gutter-lg flex flex-col gap-gutter-sm transition-colors duration-state-change ease-state-change hover:bg-light-surface-container">
           <span class="material-symbols-outlined text-light-secondary text-headline-md" aria-hidden="true">restaurant_menu</span>
@@ -162,7 +234,7 @@
     </main>
 
     <!-- Pied de page site web -->
-    <footer class="border-t border-light-outline-variant/40 bg-light-surface-container-low px-page-margin py-gutter-xl flex flex-col gap-gutter-xs text-center">
+    <footer data-home-reveal class="border-t border-light-outline-variant/40 bg-light-surface-container-low px-page-margin py-gutter-xl flex flex-col gap-gutter-xs text-center">
       <span class="font-headline text-title-lg text-light-on-surface" data-design-text-token="title-lg">Vicky's Food Express</span>
       <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">WhatsApp : 01 61 24 49 73 • Appel : 01 43 79 41 26</span>
       <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Ouvert du lundi au samedi, de 10h à 21h</span>

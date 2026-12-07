@@ -277,6 +277,59 @@ function buildDishCardHtml(dish, actionLabel) {
   );
 }
 
+function renderEventVideos(videos) {
+  const container = document.getElementById('event-video-list');
+  if (!container) return;
+
+  if (!Array.isArray(videos) || videos.length === 0) {
+    container.innerHTML =
+      '<article class="home-event-card min-w-[76%] snap-start overflow-hidden rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest">' +
+        '<div class="aspect-video flex flex-col items-center justify-center gap-gutter-sm bg-gradient-to-br from-light-primary-container to-light-secondary-container text-light-on-surface">' +
+          '<span class="home-video-icon material-symbols-outlined text-headline-lg text-light-primary" aria-hidden="true">movie</span>' +
+          '<span class="font-headline text-label-md">Vidéo à ajouter</span>' +
+        '</div>' +
+        '<h3 class="p-gutter-md font-headline text-title-lg text-light-on-surface">Buffets &amp; réceptions</h3>' +
+      '</article>' +
+      '<article class="home-event-card min-w-[76%] snap-start overflow-hidden rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest">' +
+        '<div class="aspect-video flex flex-col items-center justify-center gap-gutter-sm bg-gradient-to-br from-light-secondary-container to-light-surface-container text-light-on-surface">' +
+          '<span class="home-video-icon material-symbols-outlined text-headline-lg text-light-secondary" aria-hidden="true">movie</span>' +
+          '<span class="font-headline text-label-md">Vidéo à ajouter</span>' +
+        '</div>' +
+        '<h3 class="p-gutter-md font-headline text-title-lg text-light-on-surface">Anniversaires</h3>' +
+      '</article>' +
+      '<article class="home-event-card min-w-[76%] snap-start overflow-hidden rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest">' +
+        '<div class="aspect-video flex flex-col items-center justify-center gap-gutter-sm bg-gradient-to-br from-light-tertiary-container to-light-surface-container text-light-on-surface">' +
+          '<span class="home-video-icon material-symbols-outlined text-headline-lg text-light-tertiary" aria-hidden="true">movie</span>' +
+          '<span class="font-headline text-label-md">Vidéo à ajouter</span>' +
+        '</div>' +
+        '<h3 class="p-gutter-md font-headline text-title-lg text-light-on-surface">Événements professionnels</h3>' +
+      '</article>';
+    return;
+  }
+
+  container.innerHTML = videos
+    .map((video) =>
+      '<article class="home-event-card min-w-[76%] snap-start overflow-hidden rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest">' +
+        '<video src="' + escapeHtml(video.url) + '" controls playsinline preload="none" aria-label="Vidéo : ' + escapeHtml(video.title) + '" class="aspect-video w-full bg-light-surface-container object-cover"></video>' +
+        '<h3 class="p-gutter-md font-headline text-title-lg text-light-on-surface">' + escapeHtml(video.title) + '</h3>' +
+      '</article>'
+    )
+    .join('');
+}
+
+async function loadEventVideos() {
+  if (!document.getElementById('event-video-list') || window.location.protocol === 'file:') return;
+
+  try {
+    const res = await fetch('/api/event-videos');
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de charger les vidéos événementielles.');
+    renderEventVideos(data.videos);
+  } catch (error) {
+    console.error('[vidéos événementielles] Chargement impossible.', error);
+  }
+}
+
 /* =========================================================
  * Page : Panier & Commande WhatsApp (panier.html)
  * ========================================================= */
@@ -443,6 +496,8 @@ let selectedCompressedBlobs = [];
 let dishPreviewUrls = [];
 let isPublishingDish = false;
 let dishImagePreviewRequest = 0;
+let adminEventVideos = [];
+let adminEventVideoLimit = 5;
 let deleteDishConfirmationResolver = null;
 
 async function initGestionPage() {
@@ -476,7 +531,7 @@ async function showAdminDashboard() {
   document.getElementById('admin-dashboard-section')?.classList.remove('hidden');
   await fetchDishesFromApi(true);
   renderGestionDishes();
-  await loadAdminOrders();
+  await Promise.all([loadAdminOrders(), loadAdminEventVideos()]);
 }
 
 async function loginAdmin(event) {
@@ -527,31 +582,27 @@ async function logoutAdmin() {
 }
 
 function switchAdminTab(target) {
-  const tabMenu = document.getElementById('admin-tab-menu');
-  const tabOrders = document.getElementById('admin-tab-orders');
-  const panelMenu = document.getElementById('admin-panel-menu');
-  const panelOrders = document.getElementById('admin-panel-orders');
-  if (!tabMenu || !tabOrders || !panelMenu || !panelOrders) return;
-
   const activeCls = 'px-gutter-md py-gutter-sm rounded-full bg-light-primary text-light-on-primary transition-colors duration-state-change ease-state-change';
   const inactiveCls = 'px-gutter-md py-gutter-sm rounded-full text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change ease-state-change';
+  const tabs = {
+    menu: ['admin-tab-menu', 'admin-panel-menu'],
+    videos: ['admin-tab-videos', 'admin-panel-videos'],
+    orders: ['admin-tab-orders', 'admin-panel-orders'],
+  };
+  if (!tabs[target]) return;
 
-  if (target === 'menu') {
-    tabMenu.setAttribute('aria-selected', 'true');
-    tabOrders.setAttribute('aria-selected', 'false');
-    tabMenu.className = activeCls;
-    tabOrders.className = inactiveCls;
-    panelMenu.removeAttribute('hidden');
-    panelOrders.setAttribute('hidden', '');
-  } else {
-    tabOrders.setAttribute('aria-selected', 'true');
-    tabMenu.setAttribute('aria-selected', 'false');
-    tabOrders.className = activeCls;
-    tabMenu.className = inactiveCls;
-    panelOrders.removeAttribute('hidden');
-    panelMenu.setAttribute('hidden', '');
-    loadAdminOrders();
-  }
+  Object.entries(tabs).forEach(([name, [tabId, panelId]]) => {
+    const tab = document.getElementById(tabId);
+    const panel = document.getElementById(panelId);
+    if (!tab || !panel) return;
+    const selected = name === target;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.className = selected ? activeCls : inactiveCls;
+    panel.toggleAttribute('hidden', !selected);
+  });
+
+  if (target === 'orders') loadAdminOrders();
+  if (target === 'videos') loadAdminEventVideos();
 }
 
 function renderGestionDishes() {
@@ -860,7 +911,25 @@ function confirmDeleteDish(dish) {
     return Promise.resolve(window.confirm('Supprimer "' + (dish.shortName || dish.name) + '" du menu ?'));
   }
 
+  document.getElementById('delete-dish-heading').textContent = 'Supprimer ce plat ?';
+  document.getElementById('delete-dish-message').textContent = 'Cette action est définitive.';
   document.getElementById('delete-dish-name').textContent = dish.shortName || dish.name;
+  return new Promise((resolve) => {
+    deleteDishConfirmationResolver = resolve;
+    dialog.showModal();
+    document.getElementById('cancel-delete-dish-btn')?.focus();
+  });
+}
+
+function confirmDeleteEventVideo(video) {
+  const dialog = document.getElementById('delete-dish-dialog');
+  if (!dialog || typeof dialog.showModal !== 'function') {
+    return Promise.resolve(window.confirm('Supprimer la vidéo "' + video.title + '" ?'));
+  }
+
+  document.getElementById('delete-dish-heading').textContent = 'Supprimer cette vidéo ?';
+  document.getElementById('delete-dish-message').textContent = 'Elle sera retirée de la page d’accueil.';
+  document.getElementById('delete-dish-name').textContent = video.title;
   return new Promise((resolve) => {
     deleteDishConfirmationResolver = resolve;
     dialog.showModal();
@@ -1193,7 +1262,249 @@ async function loadAdminOrders() {
   }
 }
 
+function renderAdminEventVideos(videos) {
+  const list = document.getElementById('event-video-admin-list');
+  if (!list) return;
+
+  adminEventVideos = Array.isArray(videos) ? videos : [];
+  const count = document.getElementById('event-video-count');
+  const limitNote = document.getElementById('event-video-limit-note');
+  const uploadButton = document.getElementById('event-video-upload-btn');
+  const uploadLabel = document.getElementById('event-video-upload-label');
+  const atLimit = adminEventVideos.length >= adminEventVideoLimit;
+  if (count) count.textContent = adminEventVideos.length + '/' + adminEventVideoLimit;
+  if (limitNote) limitNote.classList.toggle('hidden', !atLimit);
+  if (uploadButton) uploadButton.disabled = atLimit;
+  if (uploadLabel) uploadLabel.textContent = atLimit ? 'Limite de vidéos atteinte' : 'Publier la vidéo';
+  if (adminEventVideos.length === 0) {
+    list.innerHTML =
+      '<p class="rounded-lg bg-light-surface-container-low p-gutter-md text-center font-body text-body-sm text-light-on-surface-variant">Aucune vidéo publiée pour le moment.</p>';
+    return;
+  }
+
+  list.innerHTML = adminEventVideos
+    .map((video) =>
+      '<article class="flex items-center gap-gutter-md rounded-lg border border-light-outline-variant/40 bg-light-surface-container-lowest p-gutter-sm">' +
+        '<video src="' + escapeHtml(video.url) + '" controls playsinline preload="none" aria-label="Aperçu : ' + escapeHtml(video.title) + '" class="h-20 w-28 shrink-0 rounded-md bg-light-surface-container object-cover"></video>' +
+        '<div class="flex min-w-0 flex-1 items-center justify-between gap-gutter-xs">' +
+          '<span class="truncate font-headline text-label-md text-light-on-surface">' + escapeHtml(video.title) + '</span>' +
+          '<button type="button" onclick="deleteEventVideo(' + Number(video.id) + ')" aria-label="Supprimer la vidéo ' + escapeHtml(video.title) + '" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-light-error transition-colors hover:bg-light-error-container/40">' +
+            '<span class="material-symbols-outlined" aria-hidden="true">delete</span>' +
+          '</button>' +
+        '</div>' +
+      '</article>'
+    )
+    .join('');
+}
+
+async function loadAdminEventVideos() {
+  const list = document.getElementById('event-video-admin-list');
+  if (!list) return;
+  if (window.location.protocol === 'file:') {
+    list.innerHTML =
+      '<p class="rounded-lg bg-light-surface-container-low p-gutter-md text-center font-body text-body-sm text-light-on-surface-variant">L’envoi de vidéos est disponible depuis le site hébergé, après connexion.</p>';
+    return;
+  }
+
+  list.innerHTML = '<p class="font-body text-body-sm text-light-on-surface-variant">Chargement des vidéos...</p>';
+  try {
+    const res = await fetch('/api/event-videos', { credentials: 'same-origin' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de charger les vidéos événementielles.');
+    if (Number.isSafeInteger(data.maxVideos) && data.maxVideos > 0) {
+      adminEventVideoLimit = data.maxVideos;
+    }
+    renderAdminEventVideos(data.videos);
+  } catch (error) {
+    console.error('[vidéos événementielles] Chargement admin impossible.', error);
+    list.innerHTML =
+      '<p class="rounded-lg bg-light-error-container/40 p-gutter-md text-center font-body text-body-sm text-light-error">Impossible de charger les vidéos. Réessayez.</p>';
+  }
+}
+
+function showEventVideoFeedback(message, isError) {
+  const feedback = document.getElementById('event-video-feedback');
+  if (!feedback) return;
+  feedback.textContent = message;
+  feedback.className = 'text-center font-body text-body-sm ' + (isError ? 'text-light-error' : 'text-light-tertiary');
+  feedback.classList.remove('hidden');
+}
+
+function updateEventVideoProgress(progress, message) {
+  const wrapper = document.getElementById('event-video-progress');
+  const label = document.getElementById('event-video-progress-label');
+  const bar = document.getElementById('event-video-progress-bar');
+  const progressbar = wrapper?.querySelector('[role="progressbar"]');
+  const percent = Math.max(0, Math.min(100, Math.round(progress)));
+  if (wrapper) wrapper.classList.remove('hidden');
+  if (label) label.textContent = message;
+  if (bar) bar.style.width = percent + '%';
+  if (progressbar) progressbar.setAttribute('aria-valuenow', String(percent));
+}
+
+function uploadVideoFileToCloudinary(file, uploadDetails, onProgress) {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('api_key', uploadDetails.apiKey);
+    formData.append('timestamp', String(uploadDetails.timestamp));
+    formData.append('public_id', uploadDetails.publicId);
+    formData.append('signature', uploadDetails.signature);
+
+    const request = new XMLHttpRequest();
+    request.open(
+      'POST',
+      'https://api.cloudinary.com/v1_1/' + encodeURIComponent(uploadDetails.cloudName) + '/video/upload'
+    );
+    request.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) onProgress((event.loaded / event.total) * 100);
+    });
+    request.addEventListener('load', () => {
+      let data;
+      try {
+        data = JSON.parse(request.responseText);
+      } catch {
+        reject(new Error('Cloudinary a renvoyé une réponse illisible.'));
+        return;
+      }
+      if (request.status < 200 || request.status >= 300) {
+        reject(new Error(data.error?.message || 'Échec de l’envoi vidéo vers Cloudinary.'));
+        return;
+      }
+      resolve(data);
+    });
+    request.addEventListener('error', () => reject(new Error('Connexion à Cloudinary impossible.')));
+    request.send(formData);
+  });
+}
+
+async function uploadEventVideo() {
+  const titleInput = document.getElementById('event-video-title');
+  const fileInput = document.getElementById('event-video-file');
+  const button = document.getElementById('event-video-upload-btn');
+  const buttonLabel = document.getElementById('event-video-upload-label');
+  const title = (titleInput?.value || '').trim();
+  const file = fileInput?.files?.[0];
+  const validVideoType = file?.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|ogv)$/i.test(file?.name || '');
+
+  if (window.location.protocol === 'file:') {
+    showEventVideoFeedback('Connectez-vous à l’espace Vicky sur le site hébergé pour envoyer une vidéo.', true);
+    return;
+  }
+  if (!title || title.length > 120) {
+    showEventVideoFeedback('Veuillez saisir un titre (120 caractères maximum).', true);
+    titleInput?.focus();
+    return;
+  }
+  if (!file || !validVideoType) {
+    showEventVideoFeedback('Veuillez choisir un fichier vidéo valide.', true);
+    fileInput?.focus();
+    return;
+  }
+  if (adminEventVideos.length >= adminEventVideoLimit) {
+    showEventVideoFeedback('La limite de ' + adminEventVideoLimit + ' vidéos est atteinte. Supprimez-en une pour continuer.', true);
+    return;
+  }
+  if (file.size > 100 * 1024 * 1024) {
+    showEventVideoFeedback('La vidéo dépasse la limite de 100 Mo.', true);
+    fileInput?.focus();
+    return;
+  }
+
+  if (button) button.disabled = true;
+  if (buttonLabel) buttonLabel.textContent = 'Envoi en cours...';
+  showEventVideoFeedback('', false);
+  updateEventVideoProgress(0, 'Préparation de l’envoi...');
+
+  try {
+    const signatureResponse = await fetch('/api/event-videos/upload-signature', {
+      method: 'POST',
+      credentials: 'same-origin',
+    });
+    const signatureData = await signatureResponse.json();
+    if (!signatureResponse.ok) {
+      throw new Error(signatureData.error || 'Impossible de préparer l’envoi vidéo.');
+    }
+
+    const uploaded = await uploadVideoFileToCloudinary(file, signatureData, (progress) => {
+      updateEventVideoProgress(progress, 'Envoi de la vidéo : ' + Math.round(progress) + '%');
+    });
+    if (uploaded.resource_type !== 'video' || uploaded.public_id !== signatureData.publicId) {
+      throw new Error('Cloudinary n’a pas confirmé le fichier vidéo attendu.');
+    }
+
+    updateEventVideoProgress(100, 'Enregistrement de la vidéo...');
+    const saveResponse = await fetch('/api/event-videos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ title, publicId: uploaded.public_id }),
+    });
+    const saveData = await saveResponse.json();
+    if (!saveResponse.ok) throw new Error(saveData.error || 'Impossible d’enregistrer la vidéo.');
+
+    adminEventVideos.unshift(saveData.video);
+    renderAdminEventVideos(adminEventVideos);
+    titleInput.value = '';
+    fileInput.value = '';
+    showEventVideoFeedback('Vidéo publiée sur la page d’accueil.', false);
+  } catch (error) {
+    console.error('[vidéo événementielle] Envoi impossible.', error);
+    showEventVideoFeedback(error.message || 'Impossible d’envoyer la vidéo. Réessayez.', true);
+  } finally {
+    document.getElementById('event-video-progress')?.classList.add('hidden');
+    const atLimit = adminEventVideos.length >= adminEventVideoLimit;
+    if (button) button.disabled = atLimit;
+    if (buttonLabel) buttonLabel.textContent = atLimit ? 'Limite de vidéos atteinte' : 'Publier la vidéo';
+  }
+}
+
+async function deleteEventVideo(videoId) {
+  const video = adminEventVideos.find((item) => Number(item.id) === Number(videoId));
+  if (!video || !(await confirmDeleteEventVideo(video))) return;
+
+  try {
+    const res = await fetch('/api/event-videos/' + encodeURIComponent(video.id), {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Impossible de supprimer la vidéo.');
+    adminEventVideos = adminEventVideos.filter((item) => Number(item.id) !== Number(videoId));
+    renderAdminEventVideos(adminEventVideos);
+    showEventVideoFeedback('Vidéo supprimée.', false);
+  } catch (error) {
+    console.error('[vidéo événementielle] Suppression impossible.', error);
+    showEventVideoFeedback(error.message || 'Impossible de supprimer la vidéo. Réessayez.', true);
+  }
+}
+
+function initializeHomeAnimations() {
+  const home = document.getElementById('home-page');
+  if (!home || typeof IntersectionObserver !== 'function') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+  const revealElements = Array.from(home.querySelectorAll('[data-home-reveal]'));
+  if (!revealElements.length) return;
+
+  const observer = new IntersectionObserver((entries, currentObserver) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('is-visible');
+      currentObserver.unobserve(entry.target);
+    });
+  }, { threshold: 0.14, rootMargin: '0px 0px -24px 0px' });
+
+  home.classList.add('home-motion-ready');
+  revealElements.forEach((element, index) => {
+    element.style.setProperty('--home-reveal-delay', Math.min(index * 55, 220) + 'ms');
+    observer.observe(element);
+  });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+  initializeHomeAnimations();
+  loadEventVideos();
   await fetchDishesFromApi(false);
   syncCartIndicators();
   renderCarteDishes();
